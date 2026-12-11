@@ -23,7 +23,12 @@ export interface LpPositionEntry {
   position: string;
   min_price: number;
   max_price: number;
+  /** Pool's active price in the quote token (same units as min/max). */
   pool_active_price: number;
+  quote_symbol: string;
+  /** Range in USD: scaled by CoinGecko reference price / pool active price. Null if no reference. */
+  min_price_usd: number | null;
+  max_price_usd: number | null;
   is_out_of_range: boolean;
   stance: Stance;
   pnl_usd: number | null;
@@ -42,6 +47,7 @@ export interface LpPoolEntry {
   owners_total: number;
   owners_checked: number;
   summary: LpStanceSummary;
+  quote_symbol: string;
   fetched_at: string;
 }
 
@@ -75,6 +81,7 @@ export interface FollowTradeEntry {
   /** follower entry price by delay (minutes) from CoinGecko token minute OHLCV; null = no candle. */
   entries: Record<string, number | null>;
   now_price: number;
+  /** Both-sides reserve used for the slippage estimate (2 × CoinGecko total_reserve_in_usd). */
   reserve_usd: number | null;
 }
 

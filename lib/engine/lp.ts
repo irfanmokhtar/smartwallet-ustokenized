@@ -32,3 +32,13 @@ export function lpStanceSummary(positions: { owner: string; minPrice: number; ma
     below: by.below.size,
   };
 }
+
+/**
+ * Convert a DLMM range quoted in the pool's quote token (USDC, SOL, …) to USD by scaling with
+ * the ratio to the pool's active price and the CoinGecko reference USD price.
+ */
+export function rangeToUsd(minPrice: number, maxPrice: number, poolActivePrice: number, refUsd: number | null): { min: number; max: number } | null {
+  if (!(poolActivePrice > 0) || refUsd === null || !(refUsd > 0)) return null;
+  const k = refUsd / poolActivePrice;
+  return { min: minPrice * k, max: maxPrice * k };
+}

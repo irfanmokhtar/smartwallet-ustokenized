@@ -18,7 +18,7 @@ import { activeSpanDays, fifoLots, medianHoldSeconds, normalizeTrade, profitable
 import { classifyWallet } from '../lib/engine/filters';
 import { scoreWallet } from '../lib/engine/score';
 import { netFlows, type WalletTrade } from '../lib/engine/flows';
-import { lpStanceSummary, rangeStance } from '../lib/engine/lp';
+import { lpStanceSummary, rangeStance, rangeToUsd } from '../lib/engine/lp';
 import { followOutcome, walletFollowStats, estimateSlippagePct, priceAt } from '../lib/engine/followCost';
 import { candidateTicker, issuerShortName } from '../lib/engine/wrappers';
 
@@ -28,7 +28,7 @@ loadEnv({ path: '.env.local' });
 const UNIVERSE_TOKENS = 25; // top tokens by Solana 24h volume → their underlyings
 const ISSUERS = ['backpack-securities-ecosystem', 'xstocks-ecosystem', 'ondo-tokenized-assets'];
 const TRADER_SORTS = ['realized_pnl_usd_desc', 'total_buy_usd_desc', 'unrealized_pnl_usd_desc'] as const;
-const MAX_WALLET_PNL = 300;
+const MAX_WALLET_PNL = 1200;
 const MAX_TRADE_PAGES_PER_WINDOW = 4;
 const MAX_DETAIL_WALLETS = 80; // balances + transfers
 const LP_POOLS_PER_STOCK = 2;
@@ -39,6 +39,11 @@ const METEORA = 'https://dlmm.datapi.meteora.ag';
 const DLMM_PROGRAM = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo';
 const RPC = process.env.SNAPSHOT_RPC_URL ?? process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? 'https://api.mainnet-beta.solana.com';
 const DEFAULT_FOLLOW_SIZE = 1_000;
+const QUOTES: Record<string, string> = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC',
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT',
+  So11111111111111111111111111111111111111112: 'SOL',
+};
 
 // ---------------- plumbing ----------------
 const client = cg();
@@ -515,7 +520,7 @@ function buildFlows(stocks: Map<string, StockEntry>, wallets: Record<string, Wal
 async function buildLp(stocks: Map<string, StockEntry>, wallets: Record<string, WalletEntry>) {
   log('\n[5] LP');
   for (const s of stocks.values()) {
-    const pools: { address: string; name: string; mint: string; reserve: number; at: string }[] = [];
+    const pools: { address: string; name: string; mint: string; quote: string; reserve: number; at: string }[] = [];
     for (const w of s.wrappers) {
       const { data, at } = await call('/onchain/networks/solana/tokens/{mint}/pools', () => client.onchain.networks.tokens.pools.get(w.mint, { network: NETWORK } as any));
       const list: any[] = (data as any)?.data ?? [];
@@ -523,8 +528,13 @@ async function buildLp(stocks: Map<string, StockEntry>, wallets: Record<string, 
       if (top) w.top_pool = { address: top.attributes.address, dex: top.relationships?.dex?.data?.id ?? '?', reserve_usd: Number(top.attributes.reserve_in_usd ?? 0) };
       for (const p of list) {
         if (p.relationships?.dex?.data?.id !== 'meteora') continue;
+        // Only stock-as-base pools quoted in USDC/USDT/SOL: wrapper/wrapper and stock-as-quote pools have no clear stance.
+        const base = String(p.relationships?.base_token?.data?.id ?? '').replace(/^solana_/, '');
+        const quote = QUOTES[String(p.relationships?.quote_token?.data?.id ?? '').replace(/^solana_/, '')];
+        if (base !== w.mint || !quote) continue;
         const reserve = Number(p.attributes.reserve_in_usd ?? 0);
-        if (reserve >= LP_MIN_RESERVE) pools.push({ address: p.attributes.address, name: p.attributes.name, mint: w.mint, reserve, at });
+        if (reserve >= LP_MIN_RESERVE && !pools.some((x) => x.address === p.attributes.address))
+          pools.push({ address: p.attributes.address, name: p.attributes.name, mint: w.mint, quote, reserve, at });
       }
     }
     const chosen = pools.sort((a, b) => b.reserve - a.reserve).slice(0, LP_POOLS_PER_STOCK);
@@ -543,16 +553,20 @@ async function buildLp(stocks: Map<string, StockEntry>, wallets: Record<string, 
         for (const x of r?.positions ?? []) {
           const min = Number(x.minPrice);
           const max = Number(x.maxPrice);
-          const ref = refPrice ?? Number(x.poolActivePrice);
+          const active = Number(x.poolActivePrice);
+          const usd = rangeToUsd(min, max, active, refPrice);
           positions.push({
             owner: o,
             pool: p.address,
             position: x.positionAddress,
             min_price: min,
             max_price: max,
-            pool_active_price: Number(x.poolActivePrice),
+            pool_active_price: active,
+            quote_symbol: p.quote,
+            min_price_usd: usd?.min ?? null,
+            max_price_usd: usd?.max ?? null,
             is_out_of_range: !!x.isOutOfRange,
-            stance: rangeStance(min, max, ref),
+            stance: rangeStance(min, max, active), // same units as the range
             pnl_usd: num(x.pnlUsd),
             pnl_pct: num(x.pnlPctChange),
             created_at: num(x.createdAt),
@@ -569,7 +583,8 @@ async function buildLp(stocks: Map<string, StockEntry>, wallets: Record<string, 
         positions,
         owners_total: owners.length,
         owners_checked: Math.min(owners.length, LP_MAX_OWNERS_PER_POOL),
-        summary: lpStanceSummary(positions.map((x) => ({ owner: x.owner, minPrice: x.min_price, maxPrice: x.max_price })), refPrice ?? Number(positions[0]?.pool_active_price ?? 0)),
+        summary: lpStanceSummary(positions.map((x) => ({ owner: x.owner, minPrice: x.min_price, maxPrice: x.max_price })), Number(positions[0]?.pool_active_price ?? 0)),
+        quote_symbol: p.quote,
         fetched_at: lpAt,
       };
       s.lp.push(entry);
@@ -601,6 +616,13 @@ async function fetchMinuteCandles(mint: string, sinceTs: number): Promise<{ cand
   return { candles: out, at };
 }
 
+/** Both-sides reserve equivalent across all the token's Solana pools (Jupiter routes across them):
+ * CoinGecko total_reserve_in_usd counts the token side only, so double it. */
+function reserveForSlippage(w: WrapperEntry | undefined): number | null {
+  const r = w?.reserve_usd.value;
+  return r && r > 0 ? 2 * r : null;
+}
+
 async function buildFollow(stocks: Map<string, StockEntry>, wallets: Record<string, WalletEntry>) {
   log('\n[6] follow-cost');
   const wrapperByMint = new Map<string, WrapperEntry>();
@@ -619,7 +641,7 @@ async function buildFollow(stocks: Map<string, StockEntry>, wallets: Record<stri
       if (now == null) continue;
       const entries: Record<string, number | null> = {};
       for (const d of FOLLOW.delaysMin) entries[d] = priceAt(candles, t.ts + d * 60)?.price ?? null;
-      trades.push({ tx: t.tx, mint: t.mint, side: t.side, ts: t.ts, leader_price: t.price_usd, usd: t.usd, entries, now_price: now, reserve_usd: wrapperByMint.get(t.mint)?.top_pool?.reserve_usd ?? null });
+      trades.push({ tx: t.tx, mint: t.mint, side: t.side, ts: t.ts, leader_price: t.price_usd, usd: t.usd, entries, now_price: now, reserve_usd: reserveForSlippage(wrapperByMint.get(t.mint)) });
     }
     const stats: Record<string, ReturnType<typeof walletFollowStats>> = {};
     for (const d of FOLLOW.delaysMin) {

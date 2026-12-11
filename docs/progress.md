@@ -10,8 +10,12 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 
 - 2026-12-11 — Phase 1 full run (Analyst key): 106 calls, 1 expected failure. Report in `docs/spike-report.md`. Recommendation: **GO** with reframe (matched PnL vs CoinGecko realized PnL) and scope cuts.
 
+- 2026-12-11 — User approved GO + cuts + 5 CoinGecko additions (transfers as evidence, CoinGecko reference price, all trader sorts + holders, `/rwas/{id}` tokenized market header, endpoint attribution everywhere).
+- 2026-12-11 — Phase 2: Next.js 16 + Tailwind 4 + Vitest scaffolded. Engine (`lib/engine/*`) built test-first: 69 tests green. `scripts/build-snapshot.ts` and `/api/wallet/[address]` written; typecheck clean.
+
 ## Next
-- Waiting for user OK on go/no-go + scope cuts, then Phase 2 (core engine).
+- Run snapshot, inspect qualified-wallet count, tune only if justified (and document).
+- Phase 3: UI pages + Jupiter follow action with guard.
 
 ## Early findings to carry into Phase 2
 - Universe via `/rwas/issuers/{id}` (backpack-securities-ecosystem, xstocks-ecosystem, ondo-tokenized-assets) gives Solana mints directly; no per-coin `/coins/{id}` needed.
@@ -20,7 +24,7 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 - `liquidity_events` docs: Solana support only for PumpSwap and Meteora DAMM v2, not DLMM. Expect 400 on DLMM pools.
 - Meteora has cross-wrapper pools (e.g. MU-MUon) → arbitrage signal for the bot filter.
 
-## Cut / changed scope (proposed, pending OK)
+## Cut / changed scope (approved 2026-12-11)
 - Skill score on our matched PnL, not CoinGecko realized PnL (which counts transferred-in tokens at zero cost). Show both.
 - CoinGecko `liquidity_events` dropped for LP (no DLMM support) → Solana RPC getProgramAccounts + Meteora position PnL.
 - Universe ranked by Solana onchain volume; commodities dropped.

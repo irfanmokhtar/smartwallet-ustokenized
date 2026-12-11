@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lpStanceSummary, rangeStance } from './lp';
+import { lpStanceSummary, rangeStance, rangeToUsd } from './lp';
 
 describe('rangeStance', () => {
   // Real MU-USDC DLMM positions, Meteora /positions/{pool}/pnl, 2026-12-11 (poolActivePrice 724.32).
@@ -26,5 +26,19 @@ describe('lpStanceSummary', () => {
       724.32,
     );
     expect(s).toEqual({ positions: 4, owners: 3, above: 1, around: 1, below: 1 });
+  });
+});
+
+describe('rangeToUsd', () => {
+  // Real NVDAx/SOL DLMM position: range quoted in SOL, pool active 2.2023 SOL; CoinGecko NVDAx $127.21.
+  it('converts a range quoted in the pool quote token to USD using the CoinGecko reference price', () => {
+    const r = rangeToUsd(1.9302, 2.2111, 2.2023, 127.21)!;
+    expect(r.min).toBeCloseTo((1.9302 / 2.2023) * 127.21, 6);
+    expect(r.max).toBeCloseTo((2.2111 / 2.2023) * 127.21, 6);
+  });
+
+  it('is null without a usable pool price or reference price', () => {
+    expect(rangeToUsd(1, 2, 0, 100)).toBeNull();
+    expect(rangeToUsd(1, 2, 1.5, null)).toBeNull();
   });
 });
