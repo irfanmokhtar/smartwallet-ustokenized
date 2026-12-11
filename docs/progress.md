@@ -16,11 +16,18 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 - 2026-12-11 — Snapshot built (35 min, 2,711 CoinGecko + 441 Meteora + 20 RPC calls, 0 errors, 7.7 MB). 21 underlyings / 58 wrappers; 1,200 of 2,490 seed wallets scored: 45 qualified, 210 unproven, 225 unprofitable, 916 flagged. Reported realized (CoinGecko) $454M vs matched $6.4M across scored wallets. Follow @30 min: median hit-rate 50%, followers −1.74% vs leaders −1.53% avg.
 - Fixed during review: LP stance compared SOL-quoted ranges to USD price (now same-unit + USD conversion); slippage sized on one pool (now total reserve); duplicate/wrapper-pair LP pools.
 
+- 2026-12-11 — Follow-cost fix: one tx filling across several pools was counted as several trades. `mergeFills` (VWAP) now in builder; current snapshot corrected with `scripts/recompute-follow.ts` (no API calls): 320 fills -> 291 trades. @30 min, trade-weighted: leaders -0.35%, followers -0.49%.
+- 2026-12-11 — Phase 3 UI: Flows home, Stock (tokenized market header, proven-wallet trades, Meteora LP range ladder, wrappers), Wallet (reported vs matched, flags/score breakdown, follow-cost by delay, holdings, transfers-in, LP, live CoinGecko refresh), Wallets list, Method. Every number has a hover/focus source.
+- 2026-12-11 — Follow action: `/api/quote` (CoinGecko onchain price + Jupiter `/swap/v2/order` + `evaluateGuard`; transaction withheld server-side unless all blocking checks pass), `/api/execute` relays the user-signed tx. Wallet Standard (Phantom/Solflare/Backpack), no wallet = demo mode (live quote + guard). Verified in browser: NVDAx $100 quote 0.01% off CoinGecko, impact 0.20%, all checks pass. No real swap executed (needs the user's wallet).
+- 2026-12-11 — `next build` clean; client bundle 648 KB, no keys or snapshot data. 95 tests.
+
 ## Next
-- Phase 3: UI pages + Jupiter follow action with guard.
+- Phase 4: README (method, thresholds, sources, limits), demo script, final secret scan of history, Vercel deploy (ask first).
+
+## Decisions
+- No minimum matched PnL (user, 2026-12-11): low-PnL qualified wallets stay; they may simply not be making much.
 
 ## Open questions
-- Qualified includes wallets with tiny matched PnL (min ≈ $0). Option: add a minimum matched PnL (e.g. $100) to `config/filters.ts`.
 - Only 1,200 of 2,490 seed wallets scored (call/time budget). Documented as a limitation.
 
 ## Early findings to carry into Phase 2

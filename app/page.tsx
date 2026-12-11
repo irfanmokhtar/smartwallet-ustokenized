@@ -1,0 +1,153 @@
+import Link from 'next/link';
+import { getSnapshot } from '@/lib/server/snapshot';
+import { followSummary } from '@/lib/engine/summary';
+import { fmtNum, fmtPct, fmtUsd, shortAddr } from '@/lib/format';
+import { Calc, Src } from '@/components/Src';
+import { NetBar, Sources, Sparkline, StatusBadge } from '@/components/bits';
+import { FOLLOW } from '@/config/filters';
+
+export default function FlowsPage() {
+  const snap = getSnapshot();
+  if (!snap) return <p className="na">No snapshot yet. Run <code>npm run snapshot</code>.</p>;
+
+  const wallets = Object.values(snap.wallets);
+  const count = (s: string) => wallets.filter((w) => w.status === s).length;
+  const proven = wallets.filter((w) => w.status === 'qualified').sort((a, b) => b.score.total - a.score.total);
+  const reported = wallets.reduce((a, w) => a + (w.cg_reported_realized_stocks.value ?? 0), 0);
+  const matched = wallets.reduce((a, w) => a + (w.matched_pnl_stocks.value ?? 0), 0);
+  const delay = String(FOLLOW.delaysMin[1]);
+  const fs = followSummary(proven.flatMap((w) => (w.follow?.stats_by_delay[delay] ? [w.follow.stats_by_delay[delay]] : [])));
+
+  const stocks = [...snap.stocks].sort((a, b) => Math.abs(b.flows?.net7d ?? 0) - Math.abs(a.flows?.net7d ?? 0));
+  const maxNet = Math.max(...stocks.map((s) => Math.abs(s.flows?.net7d ?? 0)));
+
+  return (
+    <div className="space-y-12">
+      <section className="grid gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-end">
+        <div>
+          <p className="eyebrow mb-3">Net flow from proven wallets, last 7 days</p>
+          <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">
+            Of {fmtNum(wallets.length)} wallets trading tokenized stocks, {proven.length} have a proven record. Here&rsquo;s where they&rsquo;re moving.
+          </h1>
+        </div>
+        <div className="panel p-5 text-[15px] leading-relaxed">
+          <p>
+            CoinGecko reports{' '}
+            <Calc className="font-semibold" text={fmtUsd(reported)} how={`Sum of realized_pnl_usd on stock tokens\nSource: /onchain/wallets/{address}/pnl\n${wallets.length} wallets`} /> realized profit on stock tokens across the{' '}
+            {fmtNum(wallets.length)} wallets we checked. Only{' '}
+            <Calc className="font-semibold text-buy" text={fmtUsd(matched)} how={'Matched PnL = min(bought, sold) × (avg sell − avg buy)\nSource: /onchain/wallets/{address}/pnl'} /> of it comes from tokens they actually bought on-chain and sold. The rest is mostly tokens transferred in, which count as zero cost.
+          </p>
+          <p className="mt-3 text-mute">
+            {count('flagged')} flagged as bots, market makers, arbitrage or LP · {count('unprofitable')} unprofitable · {count('unproven')} too new to judge ·{' '}
+            <span className="text-buy">{proven.length} proven</span>. <Link href="/method">How wallets are judged</Link>
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-2xl font-bold">Where proven wallets moved</h2>
+          <p className="text-sm text-mute">Buys minus sells, all wrappers combined (Backpack, xStocks, Ondo). Wrapper-to-wrapper swaps excluded.</p>
+        </div>
+        <div className="panel overflow-x-auto">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Stock</th>
+                <th className="r">Tokenized price</th>
+                <th>7d</th>
+                <th className="r">Net 7d</th>
+                <th className="w-48"><span className="sr-only">Net flow bar</span></th>
+                <th className="r">Buyers / sellers</th>
+                <th className="r">Net 24h</th>
+                <th className="r" title="Distinct LP owners whose Meteora range sits above / around / below price">LP above · around · below</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stocks.map((s) => {
+                const f = s.flows;
+                const how = `${s.flows_source.source_endpoint}\nFetched: ${s.flows_source.fetched_at.slice(0, 16)} UTC`;
+                const lp = s.lp.reduce((a, p) => ({ above: a.above + p.summary.above, around: a.around + p.summary.around, below: a.below + p.summary.below }), { above: 0, around: 0, below: 0 });
+                return (
+                  <tr key={s.rwa_id}>
+                    <td>
+                      <Link href={`/stock/${s.ticker}`} className="font-display text-base font-bold text-ink no-underline hover:text-engrave">{s.ticker}</Link>
+                      <div className="max-w-44 truncate text-xs text-mute">{s.name}</div>
+                    </td>
+                    <td className="r">
+                      <Src s={s.tokenized_market.price_usd} fmt={(v) => fmtUsd(v, { price: true })} />
+                      <div className="text-xs"><Src s={s.tokenized_market.change24h_pct} fmt={(v) => fmtPct(v, { signed: true })} className={(s.tokenized_market.change24h_pct.value ?? 0) >= 0 ? 'text-buy' : 'text-sell'} /></div>
+                    </td>
+                    <td><Sparkline values={s.tokenized_market.sparkline7d.value ?? []} width={80} height={24} /></td>
+                    {f ? (
+                      <>
+                        <td className={`r font-semibold ${f.net7d >= 0 ? 'text-buy' : 'text-sell'}`}><Calc text={fmtUsd(f.net7d, { signed: true })} how={`Bought ${fmtUsd(f.buy7d)} − sold ${fmtUsd(f.sell7d)}, ${f.trades7d} on-chain swaps\n${how}`} /></td>
+                        <td><NetBar value={f.net7d} max={maxNet} /></td>
+                        <td className="r num">{f.buyers7d} / {f.sellers7d}</td>
+                        <td className="r"><Calc text={fmtUsd(f.net24h, { signed: true })} how={`${f.wallets24h} wallets in 24h\n${how}`} /></td>
+                      </>
+                    ) : (
+                      <td colSpan={4} className="na text-xs">n/a: no proven-wallet trades in 7 days</td>
+                    )}
+                    <td className="r num text-xs">{s.lp.length ? `${lp.above} · ${lp.around} · ${lp.below}` : <span className="na">no DLMM pool</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <Sources cg onchain meteora rpc />
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-[1fr_1.6fr]">
+        <div className="panel p-5">
+          <p className="eyebrow mb-2">If you had copied them</p>
+          <h2 className="font-display text-2xl font-bold">Following {delay} minutes late</h2>
+          {fs ? (
+            <>
+              <dl className="mt-4 grid grid-cols-2 gap-4">
+                <div><dt className="text-xs text-mute">Leaders made</dt><dd className={`num text-2xl ${fs.leaderAvgPct >= 0 ? 'text-buy' : 'text-sell'}`}>{fmtPct(fs.leaderAvgPct, { signed: true })}</dd></div>
+                <div><dt className="text-xs text-mute">Followers made</dt><dd className={`num text-2xl ${fs.followerAvgPct >= 0 ? 'text-buy' : 'text-sell'}`}>{fmtPct(fs.followerAvgPct, { signed: true })}</dd></div>
+                <div><dt className="text-xs text-mute">Cost of being late</dt><dd className="num text-lg">{fmtPct(fs.costGapAvgPct)}</dd></div>
+                <div><dt className="text-xs text-mute">Followed trades in profit</dt><dd className="num text-lg">{fmtPct(fs.hitRate * 100, { digits: 0 })}</dd></div>
+              </dl>
+              <p className="mt-4 text-xs text-mute">
+                Average per trade over {fs.trades} trades by {fs.wallets} proven wallets in the last {FOLLOW.lookbackDays} days, marked to the current price.
+                Follower enters at the CoinGecko minute price {delay} min after the leader, with slippage estimated for a {fmtUsd(proven[0]?.follow?.default_size_usd ?? 1000)} trade. Wallet pages show 5, 30 and 60 min.
+              </p>
+            </>
+          ) : (
+            <p className="na mt-3">n/a: no followed trades in the window.</p>
+          )}
+        </div>
+
+        <div className="panel overflow-x-auto">
+          <div className="flex items-baseline justify-between px-4 pt-4">
+            <h2 className="font-display text-xl font-bold">Top proven wallets</h2>
+            <Link href="/wallets" className="text-sm">All {fmtNum(wallets.length)} wallets</Link>
+          </div>
+          <table className="tbl mt-2">
+            <thead>
+              <tr><th>Wallet</th><th className="r">Score</th><th className="r">Matched PnL</th><th className="r">Closed trades</th><th className="r">Win rate</th><th className="r">Follower vs leader</th></tr>
+            </thead>
+            <tbody>
+              {proven.slice(0, 8).map((w) => {
+                const st = w.follow?.stats_by_delay[delay];
+                return (
+                  <tr key={w.address}>
+                    <td><Link href={`/wallet/${w.address}`} className="num">{shortAddr(w.address)}</Link> <StatusBadge status={w.status} /></td>
+                    <td className="r num font-semibold">{w.score.total.toFixed(0)}</td>
+                    <td className="r"><Src s={w.matched_pnl_stocks} fmt={(v) => fmtUsd(v, { signed: true })} /></td>
+                    <td className="r"><Src s={w.metrics?.closed_lots} fmt={(v) => fmtNum(v)} /></td>
+                    <td className="r"><Src s={w.metrics?.consistency} fmt={(v) => fmtPct(v * 100, { digits: 0 })} /></td>
+                    <td className="r num text-xs">{st && st.n ? `${fmtPct(st.avgFollowerReturnPct, { signed: true })} vs ${fmtPct(st.avgLeaderReturnPct, { signed: true })}` : <span className="na">no recent trades</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
