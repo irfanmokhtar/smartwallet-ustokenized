@@ -21,8 +21,12 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 - 2026-12-11 — Follow action: `/api/quote` (CoinGecko onchain price + Jupiter `/swap/v2/order` + `evaluateGuard`; transaction withheld server-side unless all blocking checks pass), `/api/execute` relays the user-signed tx. Wallet Standard (Phantom/Solflare/Backpack), no wallet = demo mode (live quote + guard). Verified in browser: NVDAx $100 quote 0.01% off CoinGecko, impact 0.20%, all checks pass. No real swap executed (needs the user's wallet).
 - 2026-12-11 — `next build` clean; client bundle 648 KB, no keys or snapshot data. 95 tests.
 
+- 2026-12-12 — LP leaderboard (user request): `scoreLp` (tested; thresholds `LP_SCORE`), `npm run snapshot:lp` (RPC owners + Meteora `status=all` history, 620 Meteora + 20 RPC calls, 0 errors, 126 s). 376 LP wallets: 14 proven, 121 unprofitable, 241 unproven. Pages `/lps`, `/lp/[address]`; proven LPs outlined on stock LP ladders. Meteora PnL includes fees (checked against a real position).
+- 2026-12-12 — Phase 4: README (method, thresholds, sources, limits), `docs/demo-script.md`, git-history secret scan clean (9 commits: no key-shaped strings, no .env files).
+
 ## Next
-- Phase 4: README (method, thresholds, sources, limits), demo script, final secret scan of history, Vercel deploy (ask first).
+- Vercel deploy (ask first): user adds `COINGECKO_PRO_API_KEY` (+ optional `JUPITER_API_KEY`) in Vercel env.
+- Record demo video; add live link + screenshots to README; submit.
 
 ## Decisions
 - No minimum matched PnL (user, 2026-12-11): low-PnL qualified wallets stay; they may simply not be making much.

@@ -1,35 +1,140 @@
-# Smart-money tracker for tokenized US stocks on Solana
+# Follow or Fade
 
-> Where are the consistently profitable wallets in tokenized US stocks (Backpack Securities, xStocks, Ondo) positioned, and is following them worth it after delay and slippage?
+**Proven wallets in tokenized US stocks on Solana: where they are positioned, and whether following them is worth it after costs.**
 
 Entry for the CoinGecko × Superteam Earn "Long Tail" hackathon, Trading & Financial Markets track.
 
-_Work in progress. Live link, screenshots and the full method section are added in Phase 4._
+Tokenized stocks (Backpack Securities, xStocks, Ondo) now trade on Solana DEXes, and "smart wallet" lists for them look impressive. Most of that is noise. CoinGecko's wallet PnL counts tokens that arrive by transfer at zero cost, so an address that receives stock tokens from an issuer or exchange and sells them looks like a genius. This app separates wallets that actually trade well from the rest, shows what they and the best Meteora LPs are doing, and shows honestly what copying them would have earned.
+
+## What it shows
+
+| Page | What you get |
+| --- | --- |
+| **Flows** (`/`) | Net buying/selling by proven traders per stock, 24h and 7d, all wrappers combined; reported vs matched PnL; what following at 30 min delay would have earned |
+| **Stock** (`/stock/NVDA`) | Tokenized-market header (CoinGecko RWA data), proven-trader trades, a Meteora LP range ladder in USD, wrapper liquidity, and the guarded follow swap |
+| **Traders** (`/wallets`) | Every seed wallet: proven, unproven, unprofitable, or flagged (with the reason in plain words) |
+| **Trader** (`/wallet/{address}`) | Reported vs matched PnL per token, score breakdown, follow-cost at 5/30/60 min, holdings, tokens received by transfer, LP positions, live CoinGecko refresh |
+| **LPs** (`/lps`, `/lp/{address}`) | Meteora LPs in the stock pools, scored on their open and closed position history, plus where each is positioned now |
+| **Method** (`/method`) | Every threshold (read live from `config/filters.ts`), every endpoint, every limit |
+
+Every number in the UI carries its source: hover or keyboard-focus it to see the endpoint and fetch time. Missing data shows "n/a" with the reason.
+
+## Method
+
+### 1. Find wallets
+Seed wallets come from CoinGecko for every tokenized-stock wrapper with Solana volume: `top_traders` (sorted three ways: realized PnL, buy volume, unrealized PnL) and `top_holders`. Holders CoinGecko labels `LP` are pool vaults and are excluded.
+
+### 2. Matched PnL, not leaderboard PnL
+CoinGecko `realized_pnl_usd` treats transferred-in tokens as bought at $0. We use, per token,
+
+```
+matched PnL = min(tokens bought, tokens sold) × (avg sell price − avg buy price)
+cost-basis coverage = tokens bought / tokens sold   (capped at 1)
+```
+
+Both numbers are shown side by side. Across the wallets scored in the committed snapshot, CoinGecko reports **$454.2M** realized on stock tokens; **$6.4M** of it matches on-chain buys.
+
+### 3. Filters (all in [`config/filters.ts`](config/filters.ts))
+| Flag | Rule |
+| --- | --- |
+| Low cost basis | under 50% of sold tokens covered by an on-chain buy |
+| Market maker | buys and sells within 10% of each other over 500+ trades |
+| Bot | more than 100 trades per active day |
+| Flipper | median FIFO hold under 5 minutes |
+| Wrapper arbitrage | over 50% of trades swap one wrapper of a stock into another |
+| Vault | CoinGecko label `LP` |
+
+### 4. Trader score (0–100)
+Qualify: at least 10 FIFO-closed trades, at least 14 days active (90-day window), matched PnL above zero, no flags.
+
+| Part | Points | Full credit |
+| --- | --- | --- |
+| Matched PnL (log scale; losses 0) | 40 | $100,000 |
+| Win rate of closed trades | 30 | 100% |
+| Closed trades | 15 | 50 |
+| Days active | 10 | 60 |
+| CoinGecko overall wallet PnL positive | 5 | yes |
+
+No minimum PnL beyond "above zero": a proven wallet can be a small, careful trader.
+
+### 5. LP score (0–100)
+Owners of Meteora DLMM positions in each tracked pool come from Solana RPC (`getProgramAccounts`); each owner's open **and closed** positions come from Meteora `/positions/{pool}/pnl?status=all`. Proven: at least 3 closed positions over 14+ days, realized PnL above zero, open (marked) losses smaller than that. Score: realized PnL 40 (log, full at $100k), closed positions in profit 30, number closed 15 (full at 20), days active 15 (full at 60). Meteora PnL already includes fees (`withdrawals + fees + current value − deposits`), so an LP can earn large fees and still lose money to price moves. In the committed snapshot, 14 of 376 LP wallets are proven; the largest MU LP earned $969k in fees and is still down $909k on its closed positions.
+
+LP ranges are quoted by Meteora in the pool's quote token (USDC or SOL). Stance (above / around / below price) is computed in those units; USD ranges are `range × CoinGecko price / pool active price`.
+
+### 6. Flows
+Buys minus sells by proven traders only, last 24h and 7d, wrappers combined. Swaps between wrappers of the same stock are excluded. One routed swap can fill across several pools; fills of the same transaction are merged at the volume-weighted price before follow-cost.
+
+### 7. Follow-cost
+For each stock trade a proven trader made in the last 7 days, the follower enters 5, 30 or 60 minutes later at the CoinGecko token minute close and pays estimated slippage on entry and exit: `2 × size / liquidity`, where liquidity is `2 × CoinGecko total_reserve_in_usd` across the token's pools (Jupiter routes across them). Both are marked to the current price. It's an estimate from minute candles, not a fill-by-fill backtest, and fees are ignored.
+
+### 8. Swap guard
+A follow swap goes through Jupiter (`/swap/v2/order`, then `/execute`) and is signed in the user's own wallet (Wallet Standard: Phantom, Solflare, Backpack). The server **withholds the transaction** unless:
+
+- Jupiter's implied price is within **1.5%** of CoinGecko's live onchain price (`/onchain/networks/solana/tokens/{address}`),
+- price impact is at most **1%** (also sent to Jupiter as max slippage), and
+- the CoinGecko price is under **5 minutes** old.
+
+Wallet data older than 24h shows a warning. Only stock tokens in the snapshot can be quoted. Without a wallet, the panel runs in demo mode: live quote and every check, no signing.
+
+## Data sources
+
+Powered by [CoinGecko API](https://www.coingecko.com/en/api/) (official TypeScript SDK, server-side only):
+
+| Endpoint | Used for |
+| --- | --- |
+| `/rwas/list`, `/rwas/issuers/{id}`, `/rwas/{id}` | Universe, issuers, tokenized market price/cap/volume/sparkline |
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Wrapper price, 24h volume, liquidity |
+| `/onchain/networks/solana/tokens/{mint}/top_traders` | Seed wallets (3 sorts) |
+| `/onchain/networks/solana/tokens/{mint}/top_holders` | Seed wallets, LP labels |
+| `/onchain/wallets/{address}/pnl` | Per-token buys/sells, reported PnL (also live refresh) |
+| `/onchain/networks/solana/wallets/{address}/trades` | Trades for FIFO metrics, flows, follow-cost |
+| `/onchain/wallets/{address}/balances` | Holdings (also live refresh) |
+| `/onchain/networks/solana/wallets/{address}/transfers` | Tokens received without a buy |
+| `/onchain/networks/solana/tokens/{mint}/pools` | Meteora pools to inspect |
+| `/onchain/networks/solana/tokens/{mint}/ohlcv/minute` | Follower entry prices |
+| `/onchain/networks/solana/tokens/{address}` | Live reference price for the swap guard |
+
+Also: [Meteora DLMM API](https://dlmm.datapi.meteora.ag/swagger-ui/) (`/pools/{address}`, `/positions/{pool}/pnl`), Solana RPC `getProgramAccounts`, and [Jupiter Swap API](https://developers.jup.ag) (`/swap/v2/order`, `/swap/v2/execute`).
+
+Data provided by [CoinGecko](https://www.coingecko.com). On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com).
 
 ## Setup
 
 ```bash
 npm i
-cp .env.example .env.local   # then put your CoinGecko Pro/Analyst key in .env.local
-npm run snapshot             # builds data/snapshot/latest.json (~10 min)
-npm run dev                  # http://localhost:3000
+cp .env.example .env.local   # add COINGECKO_PRO_API_KEY (Analyst plan or higher)
+npm run dev                  # http://localhost:3000, uses the committed snapshot
 npm test                     # engine unit tests
 ```
 
-The repo ships a committed snapshot, so `npm run dev` works without running `npm run snapshot` first. Live wallet refresh still needs the key.
+Rebuild the data (optional):
 
-## Method (summary)
+```bash
+npm run snapshot      # ~35 min, ~2,700 CoinGecko calls, throttled to 4/s
+npm run snapshot:lp   # LP leaderboard from Meteora + RPC, no CoinGecko calls
+```
 
-- **Matched PnL, not leaderboard PnL.** CoinGecko's `realized_pnl_usd` counts tokens that arrived by transfer (mint, CEX withdrawal, bridge) at zero cost. We recompute PnL on matched DEX volume: `min(bought, sold) × (avg sell − avg buy)`. We show both numbers.
-- **Bot / market-maker filter.** All thresholds are in [`config/filters.ts`](config/filters.ts).
-- **Follow-cost.** A follower's entry price at +5, +30 and +60 minutes comes from CoinGecko token minute OHLCV. Slippage uses a constant-product estimate.
+Keys are read server-side only (route handlers and scripts) and never reach the browser. `JUPITER_API_KEY` is optional; keyless Jupiter works at a low rate.
 
-## Data attribution
+## Architecture
 
-Market and onchain data by [CoinGecko](https://www.coingecko.com/en/api).
+- `lib/engine/*`: pure, unit-tested calculations (PnL, FIFO, filters, scores, flows, LP stance and score, follow-cost, swap guard). No I/O.
+- `scripts/build-snapshot.ts`: builds `data/snapshot/latest.json`; every stored number is `{value, source_endpoint, fetched_at}`.
+- `app/api/wallet/[address]`: live CoinGecko refresh (cached 2 min). `app/api/quote`, `app/api/execute`: guarded Jupiter swap.
+- `config/filters.ts`: every threshold.
+
+## Limits
+
+- Wallets come from CoinGecko's top traders/holders lists, so smaller skilled wallets can be missed; 1,200 of 2,490 seed wallets were scored to stay within the call budget.
+- Trade history is paged up to a cap per wallet; wallets that hit it are marked.
+- LPs are found through open position accounts, so LPs who have fully exited a pool are not found.
+- Follow-cost uses minute closes and ignores fees.
+- Wallets are shown by address and CoinGecko's own labels only. No attempt is made to identify the people behind them.
+- Not financial advice.
 
 ## Future work
 
-- Perps (Phoenix, Jupiter Perps)
-- Raydium and Orca LP positions
-- Alerts
+- Perps (Phoenix, Jupiter Perps) on tokenized stocks
+- Raydium and Orca concentrated-liquidity positions
+- Alerts when proven wallets move
