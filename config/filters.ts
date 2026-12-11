@@ -61,3 +61,18 @@ export const GUARD = {
   /** Block if the snapshot is older than this. */
   maxSnapshotAgeSec: 24 * 3600,
 } as const;
+
+export const LP_SCORE = {
+  /** Closed Meteora positions needed before an LP can be "proven" (realized results, not marks). */
+  minClosedPositions: 3,
+  /** Days between first position opened and last activity. */
+  minSpanDays: 14,
+  /** Weights (sum 100). */
+  weights: { realizedPnl: 40, winRate: 30, sample: 15, span: 15 },
+  /** Realized PnL that earns the full PnL component (log scale below it). */
+  fullPnlUsd: 100_000,
+  /** Closed positions that earn the full sample component. */
+  fullClosedPositions: 20,
+  /** Span that earns the full span component. */
+  fullSpanDays: 60,
+} as const;

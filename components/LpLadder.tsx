@@ -7,7 +7,8 @@ const COLOR = { above: 'var(--color-sell)', around: 'var(--color-engrave)', belo
  * Each open DLMM position as a bar from its min to max price (USD), against the reference price.
  * Ranges are quoted in the pool's quote token by Meteora; USD = range × CoinGecko price / pool active price.
  */
-export function LpLadder({ pool }: { pool: LpPoolEntry }) {
+export function LpLadder({ pool, provenLps = [] }: { pool: LpPoolEntry; provenLps?: string[] }) {
+  const provenLp = new Set(provenLps);
   const rows = pool.positions
     .filter((p) => p.min_price_usd !== null && p.max_price_usd !== null)
     .sort((a, b) => (a.min_price_usd! + a.max_price_usd!) - (b.min_price_usd! + b.max_price_usd!));
@@ -34,7 +35,7 @@ export function LpLadder({ pool }: { pool: LpPoolEntry }) {
         ))}
         {rows.map((p, i) => {
           const y = top + i * rowH;
-          const proven = p.owner_status === 'qualified';
+          const proven = p.owner_status === 'qualified' || provenLp.has(p.owner);
           return (
             <g key={p.position}>
               <title>{`${shortAddr(p.owner)}${p.owner_status ? ` (${p.owner_status})` : ''}: ${fmtUsd(p.min_price_usd, { price: true })} – ${fmtUsd(p.max_price_usd, { price: true })}, ${p.stance} price${p.pnl_usd !== null ? `, PnL ${fmtUsd(p.pnl_usd, { signed: true })}` : ''}`}</title>
@@ -49,7 +50,7 @@ export function LpLadder({ pool }: { pool: LpPoolEntry }) {
         <span><i className="mr-1 inline-block h-2 w-3 rounded-sm bg-sell align-middle" />Above price: holds the stock, sells into a rise ({pool.summary.above} owners)</span>
         <span><i className="mr-1 inline-block h-2 w-3 rounded-sm bg-engrave align-middle" />Around price: two-sided ({pool.summary.around})</span>
         <span><i className="mr-1 inline-block h-2 w-3 rounded-sm bg-buy align-middle" />Below price: holds {pool.quote_symbol}, buys a dip ({pool.summary.below})</span>
-        <span>Outlined: proven wallet</span>
+        <span>Outlined: proven trader or LP</span>
       </figcaption>
     </figure>
   );

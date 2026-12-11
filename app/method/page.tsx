@@ -1,5 +1,5 @@
 import { getSnapshot } from '@/lib/server/snapshot';
-import { FILTERS, FOLLOW, GUARD, SCORE } from '@/config/filters';
+import { FILTERS, FOLLOW, GUARD, LP_SCORE, SCORE } from '@/config/filters';
 import { fmtDuration, fmtNum, fmtTime } from '@/lib/format';
 
 const ENDPOINTS: [string, string][] = [
@@ -69,6 +69,13 @@ export default function MethodPage() {
         <h2 className="font-display text-2xl font-bold">4. Flows and LP positions</h2>
         <p className="mt-2">
           Net flow is buys minus sells by proven wallets only, all wrappers of a stock combined; swaps between wrappers of the same stock are left out. LP ranges come from Meteora DLMM: we find position owners with Solana RPC, then read each owner&rsquo;s open positions from Meteora. Meteora quotes ranges in the pool&rsquo;s quote token (USDC or SOL); we convert to USD using the CoinGecko price.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="font-display text-2xl font-bold">4b. Proven liquidity providers</h2>
+        <p className="mt-2">
+          LPs are judged separately from traders, on their Meteora position history in the tracked stock pools (open and closed, from <code>/positions/&#123;pool&#125;/pnl?status=all</code>). Closed positions give realized PnL; open ones are marked to today&rsquo;s price. Proven needs at least {LP_SCORE.minClosedPositions} closed positions over {LP_SCORE.minSpanDays}+ days, realized PnL above zero, and open losses smaller than that. Score: realized PnL {LP_SCORE.weights.realizedPnl} (log scale, full at ${fmtNum(LP_SCORE.fullPnlUsd)}), closed positions in profit {LP_SCORE.weights.winRate}, number closed {LP_SCORE.weights.sample} (full at {LP_SCORE.fullClosedPositions}), days active {LP_SCORE.weights.span} (full at {LP_SCORE.fullSpanDays}).
         </p>
       </section>
 

@@ -90,7 +90,7 @@ export default async function StockPage({ params }: { params: Promise<{ ticker: 
                     Liquidity <Src s={p.reserve_usd} fmt={(v) => fmtUsd(v)} /> · {p.summary.positions} open positions from {p.owners_checked} of {p.owners_total} owners
                   </p>
                 </div>
-                <LpLadder pool={p} />
+                <LpLadder pool={p} provenLps={Object.values(snap.lp_wallets ?? {}).filter((x) => x.score.status === 'qualified').map((x) => x.address)} />
               </div>
             ))}
             <Sources onchain meteora rpc />

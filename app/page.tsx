@@ -13,6 +13,7 @@ export default function FlowsPage() {
   const wallets = Object.values(snap.wallets);
   const count = (s: string) => wallets.filter((w) => w.status === s).length;
   const proven = wallets.filter((w) => w.status === 'qualified').sort((a, b) => b.score.total - a.score.total);
+  const provenLps = Object.values(snap.lp_wallets ?? {}).filter((w) => w.score.status === 'qualified').length;
   const reported = wallets.reduce((a, w) => a + (w.cg_reported_realized_stocks.value ?? 0), 0);
   const matched = wallets.reduce((a, w) => a + (w.matched_pnl_stocks.value ?? 0), 0);
   const delay = String(FOLLOW.delaysMin[1]);
@@ -39,7 +40,7 @@ export default function FlowsPage() {
           </p>
           <p className="mt-3 text-mute">
             {count('flagged')} flagged as bots, market makers, arbitrage or LP · {count('unprofitable')} unprofitable · {count('unproven')} too new to judge ·{' '}
-            <span className="text-buy">{proven.length} proven</span>. <Link href="/method">How wallets are judged</Link>
+            <span className="text-buy">{proven.length} proven</span>. {snap.lp_wallets_meta && <>Separately, <Link href="/lps">{provenLps} proven Meteora LPs</Link>. </>}<Link href="/method">How wallets are judged</Link>
           </p>
         </div>
       </section>
@@ -123,8 +124,8 @@ export default function FlowsPage() {
 
         <div className="panel overflow-x-auto">
           <div className="flex items-baseline justify-between px-4 pt-4">
-            <h2 className="font-display text-xl font-bold">Top proven wallets</h2>
-            <Link href="/wallets" className="text-sm">All {fmtNum(wallets.length)} wallets</Link>
+            <h2 className="font-display text-xl font-bold">Top proven traders</h2>
+            <Link href="/wallets" className="text-sm">All {fmtNum(wallets.length)} traders</Link>
           </div>
           <table className="tbl mt-2">
             <thead>

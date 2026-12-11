@@ -3,6 +3,7 @@ import type { ScoreResult } from './engine/score';
 import type { FlowSummary } from './engine/flows';
 import type { LpStanceSummary, Stance } from './engine/lp';
 import type { FollowStats } from './engine/followCost';
+import type { LpScore } from './engine/lpScore';
 
 export interface WrapperEntry {
   coin_id: string;
@@ -125,6 +126,16 @@ export interface WalletEntry {
   lp_positions: LpPositionEntry[];
 }
 
+export interface LpWalletEntry {
+  address: string;
+  score: LpScore;
+  /** Status of the same address in the spot-trader set, if it was scored there. */
+  trader_status: WalletStatus | null;
+  pools: Array<{ pool: string; name: string; ticker: string; positions: number; closed: number; realized_pnl_usd: number; unrealized_pnl_usd: number; fees_usd: number }>;
+  source_endpoint: string;
+  fetched_at: string;
+}
+
 export interface Snapshot {
   version: 1;
   generated_at: string;
@@ -132,6 +143,9 @@ export interface Snapshot {
   calls: { coingecko: number; meteora: number; rpc: number };
   stocks: StockEntry[];
   wallets: Record<string, WalletEntry>;
+  /** Meteora LPs in the tracked stock pools, scored on position history. Added by scripts/build-lp-leaderboard.ts. */
+  lp_wallets?: Record<string, LpWalletEntry>;
+  lp_wallets_meta?: { generated_at: string; pools: number; owners: number; meteora_calls: number; rpc_calls: number; errors: number };
   errors: Array<{ endpoint: string; status: number | string; message: string }>;
   notes: string[];
 }

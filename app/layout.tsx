@@ -31,7 +31,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Link>
             <nav className="flex gap-1 rounded-full border border-rule bg-card/90 p-1 text-sm">
               <Link className="rounded-full px-3 py-1.5 text-ink no-underline hover:bg-paper" href="/">Flows</Link>
-              <Link className="rounded-full px-3 py-1.5 text-ink no-underline hover:bg-paper" href="/wallets">Wallets</Link>
+              <Link className="rounded-full px-3 py-1.5 text-ink no-underline hover:bg-paper" href="/wallets">Traders</Link>
+              <Link className="rounded-full px-3 py-1.5 text-ink no-underline hover:bg-paper" href="/lps">LPs</Link>
               <Link className="rounded-full px-3 py-1.5 text-ink no-underline hover:bg-paper" href="/method">Method</Link>
             </nav>
           </div>

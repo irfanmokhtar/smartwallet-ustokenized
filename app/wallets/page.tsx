@@ -25,7 +25,7 @@ export default async function WalletsPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-4xl font-bold tracking-tight">Wallets</h1>
+        <h1 className="font-display text-4xl font-bold tracking-tight">Spot traders</h1>
         <p className="mt-1 max-w-2xl text-mute">
           Every wallet CoinGecko listed as a top trader or top holder of a tokenized stock, judged on its own trades. <Link href="/method">How the checks work</Link>.
         </p>

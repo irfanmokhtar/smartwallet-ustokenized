@@ -120,5 +120,6 @@
   }
   .tbl .r {
     text-align: right;
+    white-space: nowrap;
   }
 }

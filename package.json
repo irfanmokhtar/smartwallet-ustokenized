@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "snapshot": "tsx scripts/build-snapshot.ts",
-    "spike": "tsx scripts/spike.ts"
+    "spike": "tsx scripts/spike.ts",
+    "snapshot:lp": "tsx scripts/build-lp-leaderboard.ts"
   },
   "dependencies": {
     "@coingecko/coingecko-typescript": "^9.1.0",
