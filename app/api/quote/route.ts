@@ -5,11 +5,14 @@
  * 3. evaluateGuard(): if any blocking check fails, the transaction is withheld.
  */
 import { NextResponse } from 'next/server';
-import { cg, Coingecko, describeCgError } from '@/lib/server/coingecko';
+import { cg, Coingecko, describeCgError, LIVE_REQUEST } from '@/lib/server/coingecko';
 import { getSnapshot } from '@/lib/server/snapshot';
 import { jupOrder, USDC_MINT } from '@/lib/server/jupiter';
 import { evaluateGuard } from '@/lib/engine/guard';
 import { GUARD } from '@/config/filters';
+import { rateLimit } from '@/lib/server/limits';
+
+export const maxDuration = 30;
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_USD = 10_000;
@@ -18,7 +21,7 @@ const refCache = new Map<string, { price: number | null; decimals: number; fetch
 async function reference(mint: string) {
   const hit = refCache.get(mint);
   if (hit && Date.now() - hit.fetchedAt < 20_000) return hit;
-  const r: any = await cg().onchain.networks.tokens.getAddress(mint, { network: 'solana' } as never);
+  const r: any = await cg().onchain.networks.tokens.getAddress(mint, { network: 'solana' } as never, LIVE_REQUEST);
   const a = r?.data?.attributes ?? {};
   const v = { price: a.price_usd == null ? null : Number(a.price_usd), decimals: Number(a.decimals), fetchedAt: Date.now() };
   refCache.set(mint, v);
@@ -26,6 +29,8 @@ async function reference(mint: string) {
 }
 
 export async function GET(req: Request) {
+  const limited = rateLimit(req, 'quote', true);
+  if (limited) return limited;
   const q = new URL(req.url).searchParams;
   const mint = q.get('mint') ?? '';
   const side = q.get('side') === 'sell' ? 'sell' : 'buy';

@@ -21,7 +21,7 @@ async function readJson(r: Response): Promise<Record<string, any>> {
 }
 
 export async function jupOrder(params: Record<string, string>) {
-  const r = await fetch(`${JUP_BASE}/order?${new URLSearchParams(params)}`, { headers: headers(), cache: 'no-store' });
+  const r = await fetch(`${JUP_BASE}/order?${new URLSearchParams(params)}`, { headers: headers(), cache: 'no-store', signal: AbortSignal.timeout(10_000) });
   const body = await readJson(r);
   if (!r.ok) throw new Error(`Jupiter /order ${r.status}: ${body.error ?? 'request failed'}`);
   return body;
@@ -33,6 +33,7 @@ export async function jupExecute(signedTransaction: string, requestId: string) {
     headers: headers(true),
     body: JSON.stringify({ signedTransaction, requestId }),
     cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
   });
   const body = await readJson(r);
   if (!r.ok) throw new Error(`Jupiter /execute ${r.status}: ${body.error ?? 'request failed'}`);

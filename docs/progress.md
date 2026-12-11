@@ -24,6 +24,8 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 - 2026-12-12 — LP leaderboard (user request): `scoreLp` (tested; thresholds `LP_SCORE`), `npm run snapshot:lp` (RPC owners + Meteora `status=all` history, 620 Meteora + 20 RPC calls, 0 errors, 126 s). 376 LP wallets: 14 proven, 121 unprofitable, 241 unproven. Pages `/lps`, `/lp/[address]`; proven LPs outlined on stock LP ladders. Meteora PnL includes fees (checked against a real position).
 - 2026-12-12 — Phase 4: README (method, thresholds, sources, limits), `docs/demo-script.md`, git-history secret scan clean (9 commits: no key-shaped strings, no .env files).
 
+- 2026-12-12 — Deploy prep: per-IP rate limits (tested `lib/rateLimit.ts`) on `/api/wallet`, `/api/quote`, `/api/execute`; instance-wide cap of 120 CoinGecko-backed requests/min; live calls 8 s timeout + 1 retry, Jupiter fetch aborts at 10/15 s, `maxDuration = 30`. Snapshot confirmed in every route's file trace. Production build checked locally (429 after 10 execute calls; quote 1.4 s, wallet 1.1 s).
+
 ## Next
 - Vercel deploy (ask first): user adds `COINGECKO_PRO_API_KEY` (+ optional `JUPITER_API_KEY`) in Vercel env.
 - Record demo video; add live link + screenshots to README; submit.

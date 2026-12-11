@@ -5,9 +5,12 @@
  */
 import { NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
-import { cg, describeCgError } from '@/lib/server/coingecko';
+import { cg, describeCgError, LIVE_REQUEST } from '@/lib/server/coingecko';
 import { aggregateCoverage, costBasisCoverage, matchedPnl, parseTradeStats } from '@/lib/engine/pnl';
 import { getSnapshot } from '@/lib/server/snapshot';
+import { rateLimit } from '@/lib/server/limits';
+
+export const maxDuration = 30;
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
@@ -16,8 +19,8 @@ const fetchLive = unstable_cache(
     const client = cg();
     const at = new Date().toISOString();
     const [pnl, bal] = await Promise.allSettled([
-      client.onchain.wallets.pnl.get(address, { networks: 'solana', per_page: 300 }),
-      client.onchain.wallets.balances.get(address, { networks: 'solana', per_page: 100 } as never),
+      client.onchain.wallets.pnl.get(address, { networks: 'solana', per_page: 300 }, LIVE_REQUEST),
+      client.onchain.wallets.balances.get(address, { networks: 'solana', per_page: 100 } as never, LIVE_REQUEST),
     ]);
     const mintSet = new Set(mints);
     const out: Record<string, unknown> = { address, fetched_at: at };
@@ -52,9 +55,11 @@ const fetchLive = unstable_cache(
   { revalidate: 120 },
 );
 
-export async function GET(_req: Request, ctx: { params: Promise<{ address: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ address: string }> }) {
   const { address } = await ctx.params;
   if (!SOLANA_ADDRESS.test(address)) return NextResponse.json({ error: 'invalid Solana address' }, { status: 400 });
+  const limited = rateLimit(req, 'wallet', true);
+  if (limited) return limited;
   const snap = getSnapshot();
   const mints = snap ? snap.stocks.flatMap((s) => s.wrappers.map((w) => w.mint)) : [];
   if (!mints.length) return NextResponse.json({ error: 'snapshot missing: run npm run snapshot' }, { status: 503 });

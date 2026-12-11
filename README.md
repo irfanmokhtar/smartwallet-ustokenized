@@ -123,6 +123,11 @@ Keys are read server-side only (route handlers and scripts) and never reach the 
 - `scripts/build-snapshot.ts`: builds `data/snapshot/latest.json`; every stored number is `{value, source_endpoint, fetched_at}`.
 - `app/api/wallet/[address]`: live CoinGecko refresh (cached 2 min). `app/api/quote`, `app/api/execute`: guarded Jupiter swap.
 - `config/filters.ts`: every threshold.
+- Public API routes are rate-limited per IP (wallet 10/min, quote 30/min, execute 10/min) and visitor-triggered CoinGecko calls are capped at 120/min per server instance, well under the plan's 500/min. Live calls time out after 8 s with one retry; each route has a 30 s `maxDuration`.
+
+### Deploy (Vercel)
+
+Import the GitHub repo in Vercel (framework preset Next.js, no build settings to change), then add `COINGECKO_PRO_API_KEY` and `COINGECKO_ENVIRONMENT=pro` (and optionally `JUPITER_API_KEY`) under Project → Settings → Environment Variables. The committed snapshot ships with every server function (`outputFileTracingIncludes` in `next.config.ts`).
 
 ## Limits
 

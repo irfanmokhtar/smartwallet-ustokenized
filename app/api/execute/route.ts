@@ -1,8 +1,13 @@
 /** Relays a transaction the user signed in their own wallet to Jupiter /swap/v2/execute. */
 import { NextResponse } from 'next/server';
 import { jupExecute } from '@/lib/server/jupiter';
+import { rateLimit } from '@/lib/server/limits';
+
+export const maxDuration = 30;
 
 export async function POST(req: Request) {
+  const limited = rateLimit(req, 'execute', false);
+  if (limited) return limited;
   let body: any = null;
   try {
     body = await req.json();
