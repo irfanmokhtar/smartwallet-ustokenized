@@ -14,12 +14,12 @@ import { FILTERS, FOLLOW, GUARD, SCORE } from '../config/filters';
 import type { Candle, Sourced, StockTrade } from '../lib/types';
 import type { FollowTradeEntry, LpPoolEntry, LpPositionEntry, Snapshot, StockEntry, WalletEntry, WrapperEntry } from '../lib/snapshot-types';
 import { aggregateCoverage, costBasisCoverage, matchedPnl, parseTradeStats } from '../lib/engine/pnl';
-import { activeSpanDays, fifoLots, medianHoldSeconds, normalizeTrade, profitableLotShare, tradesPerActiveDay } from '../lib/engine/trades';
+import { activeSpanDays, fifoLots, medianHoldSeconds, mergeFills, normalizeTrade, profitableLotShare, tradesPerActiveDay } from '../lib/engine/trades';
 import { classifyWallet } from '../lib/engine/filters';
 import { scoreWallet } from '../lib/engine/score';
 import { netFlows, type WalletTrade } from '../lib/engine/flows';
 import { lpStanceSummary, rangeStance, rangeToUsd } from '../lib/engine/lp';
-import { followOutcome, walletFollowStats, estimateSlippagePct, priceAt } from '../lib/engine/followCost';
+import { followStatsFromEntries, priceAt } from '../lib/engine/followCost';
 import { candidateTicker, issuerShortName } from '../lib/engine/wrappers';
 
 loadEnv({ path: '.env.local' });
@@ -635,7 +635,7 @@ async function buildFollow(stocks: Map<string, StockEntry>, wallets: Record<stri
   const nowTs = Math.floor(Date.now() / 1000);
   for (const w of qualified) {
     const trades: FollowTradeEntry[] = [];
-    for (const t of w.recent_trades.filter((x) => !x.wrapper_swap)) {
+    for (const t of mergeFills(w.recent_trades.filter((x) => !x.wrapper_swap))) {
       const candles = candlesByMint.get(t.mint) ?? [];
       const now = priceAt(candles, nowTs, 6 * 3600)?.price ?? wrapperByMint.get(t.mint)?.price_usd.value ?? null;
       if (now == null) continue;
@@ -643,14 +643,7 @@ async function buildFollow(stocks: Map<string, StockEntry>, wallets: Record<stri
       for (const d of FOLLOW.delaysMin) entries[d] = priceAt(candles, t.ts + d * 60)?.price ?? null;
       trades.push({ tx: t.tx, mint: t.mint, side: t.side, ts: t.ts, leader_price: t.price_usd, usd: t.usd, entries, now_price: now, reserve_usd: reserveForSlippage(wrapperByMint.get(t.mint)) });
     }
-    const stats: Record<string, ReturnType<typeof walletFollowStats>> = {};
-    for (const d of FOLLOW.delaysMin) {
-      const outs = trades
-        .map((x) => followOutcome({ side: x.side, ts: x.ts, price_usd: x.leader_price }, candlesByMint.get(x.mint) ?? [], d, x.now_price, estimateSlippagePct(DEFAULT_FOLLOW_SIZE, x.reserve_usd) ?? 0))
-        .filter((o): o is NonNullable<typeof o> => o !== null);
-      stats[d] = walletFollowStats(outs);
-    }
-    w.follow = { trades, stats_by_delay: stats, default_size_usd: DEFAULT_FOLLOW_SIZE };
+    w.follow = { trades, stats_by_delay: followStatsFromEntries(trades, FOLLOW.delaysMin, DEFAULT_FOLLOW_SIZE), default_size_usd: DEFAULT_FOLLOW_SIZE };
   }
   log(`  mints with candles: ${mints.length}; wallets: ${qualified.length}`);
 }

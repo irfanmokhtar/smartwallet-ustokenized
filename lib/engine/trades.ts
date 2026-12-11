@@ -90,3 +90,22 @@ export function tradesPerActiveDay(trades: { ts: number }[]): number | null {
   const days = new Set(trades.map((t) => Math.floor(t.ts / 86400)));
   return trades.length / days.size;
 }
+
+/**
+ * One transaction can fill across several pools; CoinGecko reports each fill as a trade.
+ * Merge fills with the same (tx, mint, side) into one trade at the volume-weighted price.
+ */
+export function mergeFills(trades: StockTrade[]): StockTrade[] {
+  const by = new Map<string, StockTrade>();
+  for (const t of trades) {
+    const k = `${t.tx}|${t.mint}|${t.side}`;
+    const m = by.get(k);
+    if (!m) by.set(k, { ...t });
+    else {
+      m.usd += t.usd;
+      m.qty += t.qty;
+      m.price_usd = m.qty > 0 ? m.usd / m.qty : m.price_usd;
+    }
+  }
+  return [...by.values()];
+}

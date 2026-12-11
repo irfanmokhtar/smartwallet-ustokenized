@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateSlippagePct, followOutcome, priceAt, walletFollowStats } from './followCost';
+import { estimateSlippagePct, followOutcome, followOutcomeAt, followStatsFromEntries, priceAt, walletFollowStats } from './followCost';
 import type { Candle } from '../types';
 
 // Minute candles [ts, o, h, l, c, v]; CoinGecko returns newest first.
@@ -71,5 +71,30 @@ describe('walletFollowStats', () => {
 
   it('is n=0 with nulls when there is nothing to measure', () => {
     expect(walletFollowStats([])).toEqual({ n: 0, hitRate: null, avgCostGapPct: null, avgLeaderReturnPct: null, avgFollowerReturnPct: null });
+  });
+});
+
+describe('followOutcomeAt', () => {
+  it('matches followOutcome when given the entry price that the candles would give', () => {
+    const candles: Candle[] = [[1000, 10, 10, 10, 10.2, 0]];
+    const viaCandles = followOutcome({ side: 'buy', ts: 700, price_usd: 10 }, candles, 5, 11, 0.4)!;
+    const direct = followOutcomeAt('buy', 10, 10.2, 11, 0.4)!;
+    expect(direct).toEqual(viaCandles);
+  });
+  it('is null without an entry price', () => {
+    expect(followOutcomeAt('sell', 10, null, 11, 0.4)).toBeNull();
+  });
+});
+
+describe('followStatsFromEntries', () => {
+  it('computes per-delay stats, skipping trades with no entry at that delay', () => {
+    const trades = [
+      { side: 'buy' as const, leader_price: 10, entries: { '5': 10.1, '30': 10.3 }, now_price: 11, reserve_usd: 200_000 },
+      { side: 'sell' as const, leader_price: 20, entries: { '5': 19.9, '30': null }, now_price: 19, reserve_usd: 200_000 },
+    ];
+    const st = followStatsFromEntries(trades, [5, 30], 1000);
+    const slip = estimateSlippagePct(1000, 200_000)!;
+    expect(st['5']).toEqual(walletFollowStats([followOutcomeAt('buy', 10, 10.1, 11, slip)!, followOutcomeAt('sell', 20, 19.9, 19, slip)!]));
+    expect(st['30'].n).toBe(1);
   });
 });

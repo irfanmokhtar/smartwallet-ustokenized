@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeSpanDays, fifoLots, medianHoldSeconds, normalizeTrade, profitableLotShare, tradesPerActiveDay } from './trades';
+import { activeSpanDays, fifoLots, medianHoldSeconds, mergeFills, normalizeTrade, profitableLotShare, tradesPerActiveDay } from './trades';
 import type { StockTrade } from '../types';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -131,5 +131,31 @@ describe('activity metrics', () => {
   it('both are null without trades', () => {
     expect(activeSpanDays([])).toBeNull();
     expect(tradesPerActiveDay([])).toBeNull();
+  });
+});
+
+describe('mergeFills', () => {
+  // Real AMC sell 2026-12-09: one transaction filled across three pools, reported as three trades.
+  const base = { ts: 1796619563, side: 'sell' as const, mint: 'AMC1', pool: 'p', dex: 'd', tx: 'T1', wrapper_swap: false };
+  const fills: StockTrade[] = [
+    { ...base, usd: 260.7360925741613, price_usd: 3.4194979903185776, qty: 260.7360925741613 / 3.4194979903185776 },
+    { ...base, usd: 1249.1403496709577, price_usd: 3.4102642911249528, qty: 1249.1403496709577 / 3.4102642911249528, pool: 'q' },
+    { ...base, usd: 2015.2793853820226, price_usd: 3.408706074197275, qty: 2015.2793853820226 / 3.408706074197275, pool: 'r' },
+  ];
+
+  it('merges fills of one transaction into one trade at the volume-weighted price', () => {
+    const [m, ...rest] = mergeFills(fills);
+    expect(rest).toHaveLength(0);
+    const usd = fills.reduce((a, f) => a + f.usd, 0);
+    const qty = fills.reduce((a, f) => a + f.qty, 0);
+    expect(m.usd).toBeCloseTo(usd, 9);
+    expect(m.qty).toBeCloseTo(qty, 9);
+    expect(m.price_usd).toBeCloseTo(usd / qty, 9);
+    expect(m.tx).toBe('T1');
+  });
+
+  it('keeps different tokens or sides of the same transaction apart', () => {
+    const out = mergeFills([fills[0], { ...fills[1], side: 'buy' }, { ...fills[2], mint: 'AMC2' }]);
+    expect(out).toHaveLength(3);
   });
 });
