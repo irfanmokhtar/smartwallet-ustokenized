@@ -13,9 +13,15 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 - 2026-12-11 — User approved GO + cuts + 5 CoinGecko additions (transfers as evidence, CoinGecko reference price, all trader sorts + holders, `/rwas/{id}` tokenized market header, endpoint attribution everywhere).
 - 2026-12-11 — Phase 2: Next.js 16 + Tailwind 4 + Vitest scaffolded. Engine (`lib/engine/*`) built test-first: 69 tests green. `scripts/build-snapshot.ts` and `/api/wallet/[address]` written; typecheck clean.
 
+- 2026-12-11 — Snapshot built (35 min, 2,711 CoinGecko + 441 Meteora + 20 RPC calls, 0 errors, 7.7 MB). 21 underlyings / 58 wrappers; 1,200 of 2,490 seed wallets scored: 45 qualified, 210 unproven, 225 unprofitable, 916 flagged. Reported realized (CoinGecko) $454M vs matched $6.4M across scored wallets. Follow @30 min: median hit-rate 50%, followers −1.74% vs leaders −1.53% avg.
+- Fixed during review: LP stance compared SOL-quoted ranges to USD price (now same-unit + USD conversion); slippage sized on one pool (now total reserve); duplicate/wrapper-pair LP pools.
+
 ## Next
-- Run snapshot, inspect qualified-wallet count, tune only if justified (and document).
 - Phase 3: UI pages + Jupiter follow action with guard.
+
+## Open questions
+- Qualified includes wallets with tiny matched PnL (min ≈ $0). Option: add a minimum matched PnL (e.g. $100) to `config/filters.ts`.
+- Only 1,200 of 2,490 seed wallets scored (call/time budget). Documented as a limitation.
 
 ## Early findings to carry into Phase 2
 - Universe via `/rwas/issuers/{id}` (backpack-securities-ecosystem, xstocks-ecosystem, ondo-tokenized-assets) gives Solana mints directly; no per-coin `/coins/{id}` needed.
