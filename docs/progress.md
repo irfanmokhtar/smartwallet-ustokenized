@@ -8,9 +8,10 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 
 - 2026-12-11 — Phase 1 (partial, keyless): `scripts/spike.ts` written. Universe, wrapper mapping (`/rwas/{id}?tokens=true`) and Meteora DLMM pool/search confirmed working. 23 calls, 0 failures.
 
+- 2026-12-11 — Phase 1 full run (Analyst key): 106 calls, 1 expected failure. Report in `docs/spike-report.md`. Recommendation: **GO** with reframe (matched PnL vs CoinGecko realized PnL) and scope cuts.
+
 ## Next
-- Blocked on Analyst key in `.env.local` → run `npm run spike` (full) for top_traders, top_holders, wallet PnL/balances/trades/transfers, OHLCV, liquidity_events, Meteora open positions.
-- Then `docs/spike-report.md` → go/no-go.
+- Waiting for user OK on go/no-go + scope cuts, then Phase 2 (core engine).
 
 ## Early findings to carry into Phase 2
 - Universe via `/rwas/issuers/{id}` (backpack-securities-ecosystem, xstocks-ecosystem, ondo-tokenized-assets) gives Solana mints directly; no per-coin `/coins/{id}` needed.
@@ -19,5 +20,9 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 - `liquidity_events` docs: Solana support only for PumpSwap and Meteora DAMM v2, not DLMM. Expect 400 on DLMM pools.
 - Meteora has cross-wrapper pools (e.g. MU-MUon) → arbitrage signal for the bot filter.
 
-## Cut / changed scope
-- (none yet)
+## Cut / changed scope (proposed, pending OK)
+- Skill score on our matched PnL, not CoinGecko realized PnL (which counts transferred-in tokens at zero cost). Show both.
+- CoinGecko `liquidity_events` dropped for LP (no DLMM support) → Solana RPC getProgramAccounts + Meteora position PnL.
+- Universe ranked by Solana onchain volume; commodities dropped.
+- No CoinGecko MM labels exist → behavioural filter only.
+- Follow-cost limited to qualified trades in last 7 days.
