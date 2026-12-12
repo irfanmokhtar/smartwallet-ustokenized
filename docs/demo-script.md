@@ -32,4 +32,4 @@ Record at 1280×800. Use the deployed URL (or `npm run dev`). Numbers below are 
 - "If any check fails, the server never sends the transaction to the wallet." Connect Phantom and show the swap button (approve a small swap only if you mean to).
 
 ## 2:55 – Close
-- "Follow or Fade: proven wallets, sourced numbers, visible risk. Powered by the CoinGecko API, Meteora and Jupiter."
+- "Tail or Fade: proven wallets, sourced numbers, visible risk. Powered by the CoinGecko API, with LP data from Meteora, Raydium and Orca, and swaps via Jupiter."

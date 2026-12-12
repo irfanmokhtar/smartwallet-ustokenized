@@ -1,8 +1,12 @@
-# Follow or Fade
+# Tail or Fade
 
 **Proven wallets in tokenized US stocks on Solana: where they are positioned, and whether following them is worth it after costs.**
 
 Entry for the CoinGecko × Superteam Earn "Long Tail" hackathon, Trading & Financial Markets track.
+
+The name: traders say *tailing* for copying someone's trade and *fading* for taking the other side. The app tells you which one a wallet deserves. (Geckos drop their tail when in danger, and the hackathon is Long Tail.)
+
+Look: a light nod to the [CoinGecko brand kit](https://brand.coingecko.com) (Moon Night, Forest and Gecko Green, Inter and JetBrains Mono), with official CoinGecko and GeckoTerminal logos used unmodified for attribution. Not affiliated with or endorsed by CoinGecko.
 
 Tokenized stocks (Backpack Securities, xStocks, Ondo) now trade on Solana DEXes, and "smart wallet" lists for them look impressive. Most of that is noise. CoinGecko's wallet PnL counts tokens that arrive by transfer at zero cost, so an address that receives stock tokens from an issuer or exchange and sells them looks like a genius. This app separates wallets that actually trade well from the rest, shows what they and the best LPs (Meteora, Raydium CLMM, Orca) are doing, and shows honestly what copying them would have earned.
 

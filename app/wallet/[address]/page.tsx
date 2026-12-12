@@ -41,7 +41,7 @@ export default async function WalletPage({ params }: { params: Promise<{ address
         </div>
         <div className="text-right">
           <p className="text-xs text-mute">Score</p>
-          <p className="font-display text-5xl font-extrabold leading-none">{w.score.total.toFixed(0)}<span className="text-xl text-mute">/100</span></p>
+          <p className="font-display text-5xl font-bold leading-none">{w.score.total.toFixed(0)}<span className="text-xl text-mute">/100</span></p>
         </div>
       </section>
 
@@ -162,7 +162,7 @@ export default async function WalletPage({ params }: { params: Promise<{ address
                     {w.follow.trades.slice(0, 40).map((t) => (
                       <tr key={t.tx + t.mint + t.side}>
                         <td className="num text-xs">{fmtTime(t.ts).slice(5)}</td>
-                        <td className={`num text-xs font-semibold uppercase ${t.side === 'buy' ? 'text-buy' : 'text-sell'}`}>{t.side}</td>
+                        <td className={`num text-xs font-semibold capitalize ${t.side === 'buy' ? 'text-buy' : 'text-sell'}`}>{t.side}</td>
                         <td className="text-xs">{sym(t.mint)}</td>
                         <td className="r num">{fmtUsd(t.leader_price, { price: true })}</td>
                         {FOLLOW.delaysMin.map((d) => <td key={d} className="r num">{t.entries[String(d)] == null ? <span className="na">n/a</span> : fmtUsd(t.entries[String(d)], { price: true })}</td>)}

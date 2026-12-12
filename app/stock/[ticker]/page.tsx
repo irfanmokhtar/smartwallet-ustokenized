@@ -31,7 +31,7 @@ export default async function StockPage({ params }: { params: Promise<{ ticker: 
       <section className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
         <div>
           <p className="eyebrow mb-2"><Link href="/">Flows</Link> / {s.asset_type}</p>
-          <h1 className="font-display text-5xl font-extrabold tracking-tight">{s.ticker}</h1>
+          <h1 className="font-display text-5xl font-bold tracking-tight">{s.ticker}</h1>
           <p className="text-mute">{s.name}, tokenized on Solana by {[...new Set(s.wrappers.map((w) => w.issuer_name))].join(', ')}</p>
         </div>
         <div className="panel flex flex-wrap items-center gap-6 p-4">
@@ -66,7 +66,7 @@ export default async function StockPage({ params }: { params: Promise<{ ticker: 
                       <tr key={t.tx + t.side + t.mint}>
                         <td className="num text-xs">{fmtTime(t.ts).slice(5)}</td>
                         <td><Link className="num" href={`/wallet/${t.wallet}`}>{shortAddr(t.wallet)}</Link></td>
-                        <td className={`num font-semibold uppercase ${t.side === 'buy' ? 'text-buy' : 'text-sell'}`}>{t.side}</td>
+                        <td className={`num font-semibold capitalize ${t.side === 'buy' ? 'text-buy' : 'text-sell'}`}>{t.side}</td>
                         <td className="text-xs">{tokenSymbol(mints.get(t.mint)?.symbol ?? '', s.ticker)}</td>
                         <td className="r num">{fmtUsd(t.usd)}</td>
                         <td className="r num">{fmtUsd(t.price_usd, { price: true })}</td>
@@ -90,7 +90,7 @@ export default async function StockPage({ params }: { params: Promise<{ ticker: 
                 <div key={p.address} className="mt-6">
                   <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-semibold">
-                      {p.name} <span className="ml-1 rounded border border-rule px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-mute">{VENUE_SHORT[v]}</span>{' '}
+                      {p.name} <span className="ml-1 rounded border border-rule px-1.5 py-0.5 text-[11px] font-medium text-mute">{VENUE_SHORT[v]}</span>{' '}
                       <a className="num text-xs" href={poolUrl(p.venue, p.address)} target="_blank" rel="noreferrer">{shortAddr(p.address)}</a>
                     </h3>
                     <p className="text-xs text-mute">

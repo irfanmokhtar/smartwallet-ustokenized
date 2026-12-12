@@ -55,3 +55,10 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 - Universe ranked by Solana onchain volume; commodities dropped.
 - No CoinGecko MM labels exist → behavioural filter only.
 - Follow-cost limited to qualified trades in last 7 days.
+
+## Reskin + rename (2026-12-12)
+- Renamed to **Tail or Fade** (tailing = copying a trade, fading = taking the other side; ties to Long Tail).
+- Light nod to the CoinGecko brand kit: Moon Night / Forest Green / Gecko Green (decoration only), Inter + JetBrains Mono, sentence case. Buy/sell colours stay our own; contrast checked by `lib/contrast.test.ts`, including status-badge tints.
+- Official CoinGecko and GeckoTerminal logos (unmodified, `public/brand/`) next to the data they cover and in the footer.
+- Flows page: headline numbers row (each with its source tooltip). Wide tables keep the first column in view on phones. Source tooltips stay on screen (`components/TipAlign.tsx`).
+- Design: `docs/superpowers/specs/2026-12-12-coingecko-light-reskin-design.md`.
