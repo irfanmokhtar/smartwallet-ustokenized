@@ -6,7 +6,8 @@ import { LP_SCORE } from '@/config/filters';
 import { fmtPct, fmtTime, fmtUsd, shortAddr } from '@/lib/format';
 import { Calc } from '@/components/Src';
 import { Sources, StatusBadge } from '@/components/bits';
-import { VENUE_LABEL, VENUE_SHORT, poolUrl, venueOf } from '@/lib/venues';
+import { VENUE_LABEL } from '@/lib/venues';
+import { PoolButton } from '@/components/PoolButton';
 
 export default async function LpPage({ params }: { params: Promise<{ address: string }> }) {
   const { address } = await params;
@@ -60,8 +61,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
             <tbody>
               {w.pools.map((p) => (
                 <tr key={`${p.venue ?? 'meteora'}:${p.pool}`}>
-                  <td><Link href={`/stock/${p.ticker}`}>{p.name}</Link> <a className="num text-xs" href={poolUrl(p.venue, p.pool)} target="_blank" rel="noreferrer">{shortAddr(p.pool)}</a></td>
-                  <td className="text-xs">{VENUE_SHORT[venueOf(p.venue)]}</td>
+                  <td><Link href={`/stock/${p.ticker}`}>{p.name}</Link></td>
+                  <td><PoolButton venue={p.venue} pool={p.pool} /></td>
                   <td className="r num">{p.positions}</td>
                   <td className="r num">{p.closed}</td>
                   <td className={`r num ${p.realized_pnl_usd >= 0 ? 'text-buy' : 'text-sell'}`}>{fmtUsd(p.realized_pnl_usd, { signed: true })}</td>
@@ -94,8 +95,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
             <tbody>
               {open.map((q) => (
                 <tr key={q.position}>
-                  <td>{q.poolName}</td>
-                  <td className="text-xs">{VENUE_SHORT[venueOf(q.venue)]}</td>
+                  <td><Link href={`/stock/${q.ticker}`}>{q.poolName}</Link></td>
+                  <td><PoolButton venue={q.venue} pool={q.pool} /></td>
                   <td className="r num">{fmtUsd(q.min_price_usd, { price: true })} – {fmtUsd(q.max_price_usd, { price: true })}</td>
                   <td className="text-sm">{q.stance === 'above' ? 'Above: holds the stock, sells into a rise' : q.stance === 'below' ? `Below: holds ${q.quote_symbol}, buys a dip` : 'Around: two-sided'}{q.is_out_of_range ? ' (out of range)' : ''}</td>
                   <td className="r num">{q.value_usd === undefined ? <span className="na">n/a</span> : fmtUsd(q.value_usd)}</td>
@@ -126,8 +127,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
                   return (
                     <tr key={d.id}>
                       <td>
-                        <Link href={`/stock/${d.ticker}`}>{d.pool_name}</Link> <span className="text-xs text-mute">{VENUE_SHORT[d.venue]}</span>
-                        <div><a className="num text-xs" href={`https://solscan.io/${d.venue === 'raydium-clmm' ? 'token' : 'account'}/${d.position}`} target="_blank" rel="noreferrer">{shortAddr(d.position)}</a></div>
+                        <Link href={`/stock/${d.ticker}`}>{d.pool_name}</Link> <PoolButton venue={d.venue} pool={d.pool} />
+                        <div className="mt-1"><span className="text-xs text-mute">position </span><a className="num text-xs" href={`https://solscan.io/${d.venue === 'raydium-clmm' ? 'token' : 'account'}/${d.position}`} target="_blank" rel="noreferrer">{shortAddr(d.position)}</a></div>
                       </td>
                       <td className="text-xs">{d.status}{!d.complete && <div className="na" title={d.completeness_note}>history incomplete</div>}</td>
                       <td className="r num text-xs">{d.min_price_usd === null ? <span className="na">n/a</span> : `${fmtUsd(d.min_price_usd, { price: true })} – ${fmtUsd(d.max_price_usd, { price: true })}`}</td>

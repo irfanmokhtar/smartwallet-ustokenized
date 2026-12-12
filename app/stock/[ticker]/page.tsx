@@ -7,7 +7,8 @@ import { Sources, Sparkline } from '@/components/bits';
 import { LpLadder } from '@/components/LpLadder';
 import { FollowPanel } from '@/components/FollowPanel';
 import { mergeFills } from '@/lib/engine/trades';
-import { VENUE_SHORT, poolUrl, venueOf } from '@/lib/venues';
+import { venueOf } from '@/lib/venues';
+import { PoolButton } from '@/components/PoolButton';
 
 export default async function StockPage({ params }: { params: Promise<{ ticker: string }> }) {
   const { ticker } = await params;
@@ -90,8 +91,7 @@ export default async function StockPage({ params }: { params: Promise<{ ticker: 
                 <div key={p.address} className="mt-6">
                   <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-semibold">
-                      {p.name} <span className="ml-1 rounded border border-rule px-1.5 py-0.5 text-[11px] font-medium text-mute">{VENUE_SHORT[v]}</span>{' '}
-                      <a className="num text-xs" href={poolUrl(p.venue, p.address)} target="_blank" rel="noreferrer">{shortAddr(p.address)}</a>
+                      {p.name} <PoolButton venue={p.venue} pool={p.address} />
                     </h3>
                     <p className="text-xs text-mute">
                       Liquidity <Src s={p.reserve_usd} fmt={(x) => fmtUsd(x)} /> ·{' '}
