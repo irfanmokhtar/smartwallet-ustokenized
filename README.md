@@ -2,7 +2,7 @@
 
 **Proven wallets in tokenized US stocks on Solana: where they are positioned, and whether following them is worth it after costs.**
 
-**Live app:** https://tailorfade.vercel.app
+**Live app:** https://tailorfade.vercel.app · **Demo video:** [on X](https://x.com/WazaLP/status/2131732559013048524)
 
 Entry for the CoinGecko × Superteam Earn "Long Tail" hackathon, Trading & Financial Markets track. New project: everything in this repo was built from scratch during the hackathon (first commit 11 Dec 2026).
 
