@@ -7,15 +7,20 @@
  * Writes snapshot.lp_wallets into data/snapshot/latest.json. No CoinGecko calls.
  *   npm run snapshot:lp
  */
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
+import { redactRpc, rpcEndpoint } from '../lib/rpcEndpoint';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { scoreLp, type LpPosition } from '../lib/engine/lpScore';
-import type { LpWalletEntry, Snapshot } from '../lib/snapshot-types';
+import type { LpPosition } from '../lib/engine/lpScore';
+import { rebuildLpWallets } from '../lib/engine/lpMerge';
+import { readLpDetail, writeLpDetail } from '../lib/lpDetailFile';
+import type { LpPoolRecord, LpWalletEntry, Snapshot } from '../lib/snapshot-types';
 
 const PATH = 'data/snapshot/latest.json';
 const METEORA = 'https://dlmm.datapi.meteora.ag';
 const DLMM_PROGRAM = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo';
-const RPC = process.env.SNAPSHOT_RPC_URL ?? process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? 'https://api.mainnet-beta.solana.com';
+loadEnv({ path: '.env.local' });
+const RPC_EP = rpcEndpoint();
+const RPC = RPC_EP.url;
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const ENDPOINT = 'meteora /positions/{pool}/pnl?status=all';
 
@@ -52,12 +57,12 @@ async function rpc<T = any>(method: string, params: unknown[]): Promise<T | null
     const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
     const j: any = await r.json();
     if (j.error) {
-      errors.push({ endpoint: `rpc ${method}`, status: j.error.code ?? 'rpc', message: String(j.error.message).slice(0, 200) });
+      errors.push({ endpoint: `rpc ${method}`, status: j.error.code ?? 'rpc', message: redactRpc(String(j.error.message), RPC_EP).slice(0, 200) });
       return null;
     }
     return j.result as T;
   } catch (err) {
-    errors.push({ endpoint: `rpc ${method}`, status: 'error', message: String(err).slice(0, 200) });
+    errors.push({ endpoint: `rpc ${method}`, status: 'error', message: redactRpc(String(err), RPC_EP).slice(0, 200) });
     return null;
   }
 }
@@ -85,8 +90,8 @@ const num = (v: unknown) => {
 async function main() {
   const t0 = Date.now();
   const snap = JSON.parse(readFileSync(PATH, 'utf8')) as Snapshot;
-  const pools = snap.stocks.flatMap((s) => s.lp.map((p) => ({ address: p.address, name: p.name, ticker: s.ticker })));
-  const byOwner = new Map<string, { positions: LpPosition[]; pools: LpWalletEntry['pools'] }>();
+  const pools = snap.stocks.flatMap((s) => s.lp.filter((p) => (p.venue ?? 'meteora') === 'meteora').map((p) => ({ address: p.address, name: p.name, ticker: s.ticker })));
+  const byOwner = new Map<string, { positions: LpPosition[]; pools: LpWalletEntry['pools']; records: LpPoolRecord[] }>();
   const nowTs = Math.floor(Date.now() / 1000);
 
   for (const p of pools) {
@@ -110,8 +115,9 @@ async function main() {
         if (!r?.hasNext) break;
       }
       if (!ps.length) continue;
-      const e = byOwner.get(o) ?? { positions: [], pools: [] };
+      const e = byOwner.get(o) ?? { positions: [], pools: [], records: [] };
       e.positions.push(...ps);
+      e.records.push({ venue: 'meteora', pool: p.address, name: p.name, ticker: p.ticker, positions: ps, source_endpoint: ENDPOINT, fetched_at: new Date().toISOString() });
       const closed = ps.filter((x) => x.isClosed);
       e.pools.push({
         pool: p.address,
@@ -129,13 +135,15 @@ async function main() {
   }
 
   const at = new Date().toISOString();
-  const lp: Record<string, LpWalletEntry> = {};
-  for (const [o, e] of byOwner)
-    lp[o] = { address: o, score: scoreLp(e.positions, nowTs), trader_status: snap.wallets[o]?.status ?? null, pools: e.pools, source_endpoint: ENDPOINT, fetched_at: at };
+  // Meteora records join the other venues' (Raydium CLMM, Orca from build-clmm-lp.ts); every LP is scored across all of them.
+  const detail = readLpDetail(snap);
+  detail.lp_sources = { ...detail.lp_sources, meteora: Object.fromEntries([...byOwner].map(([o, e]) => [o, e.records])) };
+  const lp = rebuildLpWallets(detail.lp_sources, (o) => snap.wallets[o]?.status ?? null, nowTs);
 
   snap.lp_wallets = lp;
-  snap.lp_wallets_meta = { generated_at: at, pools: pools.length, owners: byOwner.size, meteora_calls: calls.meteora, rpc_calls: calls.rpc, errors: errors.length };
+  snap.lp_wallets_meta = { ...(snap.lp_wallets_meta ?? {}), generated_at: at, pools: pools.length, owners: byOwner.size, meteora_calls: calls.meteora, rpc_calls: calls.rpc, errors: errors.length };
   snap.errors = [...snap.errors.filter((x) => !x.endpoint.startsWith('lp-leaderboard ')), ...errors.map((x) => ({ ...x, endpoint: `lp-leaderboard ${x.endpoint}` }))];
+  writeLpDetail(detail, snap);
   writeFileSync(PATH, JSON.stringify(snap));
 
   const counts: Record<string, number> = {};

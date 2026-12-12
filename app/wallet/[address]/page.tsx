@@ -202,11 +202,12 @@ export default async function WalletPage({ params }: { params: Promise<{ address
           <p className="mt-2 text-xs text-mute">Tokens that arrive without a buy have no cost basis, which is why CoinGecko&rsquo;s realized PnL can overstate trading profit.</p>
         </div>
         <div className="panel p-5">
-          <h2 className="font-display text-lg font-bold">Meteora LP positions</h2>
+          <h2 className="font-display text-lg font-bold">LP positions</h2>
           {w.lp_positions.length ? (
             <ul className="mt-2 space-y-2 text-sm">
               {w.lp_positions.map((p) => (
                 <li key={p.position}>
+                  <span className="mr-1 text-xs text-mute">{p.venue === 'raydium-clmm' ? 'Raydium' : p.venue === 'orca' ? 'Orca' : 'Meteora'}</span>
                   <span className="num">{fmtUsd(p.min_price_usd, { price: true })} – {fmtUsd(p.max_price_usd, { price: true })}</span>{' '}
                   <span className="text-xs text-mute">{p.stance} price{p.is_out_of_range ? ', out of range' : ''}{p.pnl_usd !== null ? `, PnL ${fmtUsd(p.pnl_usd, { signed: true })}` : ''}</span>
                 </li>

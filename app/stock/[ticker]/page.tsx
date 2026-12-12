@@ -7,6 +7,7 @@ import { Sources, Sparkline } from '@/components/bits';
 import { LpLadder } from '@/components/LpLadder';
 import { FollowPanel } from '@/components/FollowPanel';
 import { mergeFills } from '@/lib/engine/trades';
+import { VENUE_SHORT, poolUrl, venueOf } from '@/lib/venues';
 
 export default async function StockPage({ params }: { params: Promise<{ ticker: string }> }) {
   const { ticker } = await params;
@@ -15,6 +16,7 @@ export default async function StockPage({ params }: { params: Promise<{ ticker: 
   if (!snap || !s) notFound();
 
   const m = s.tokenized_market;
+  const proven = Object.values(snap.lp_wallets ?? {}).filter((x) => x.score.status === 'qualified').map((x) => x.address);
   const mints = new Map(s.wrappers.map((w) => [w.mint, w]));
   const since = Date.parse(snap.generated_at) / 1000 - 7 * 86400;
   const trades = s.qualified_wallets
@@ -79,21 +81,35 @@ export default async function StockPage({ params }: { params: Promise<{ ticker: 
           </div>
 
           <div className="panel p-5">
-            <h2 className="font-display text-xl font-bold">Liquidity providers on Meteora</h2>
-            <p className="mt-1 text-sm text-mute">Where LPs placed their price ranges. Ranges show which way they expect price to go, or where they are willing to trade.</p>
-            {s.lp.length === 0 && <p className="na mt-3">n/a: no Meteora DLMM pool for {s.ticker} with stock as base, USDC/USDT/SOL as quote, and at least $10k liquidity.</p>}
-            {s.lp.map((p) => (
-              <div key={p.address} className="mt-6">
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-semibold">{p.name} <a className="num text-xs" href={`https://app.meteora.ag/dlmm/${p.address}`} target="_blank" rel="noreferrer">{shortAddr(p.address)}</a></h3>
-                  <p className="text-xs text-mute">
-                    Liquidity <Src s={p.reserve_usd} fmt={(v) => fmtUsd(v)} /> · {p.summary.positions} open positions from {p.owners_checked} of {p.owners_total} owners
-                  </p>
+            <h2 className="font-display text-xl font-bold">Liquidity providers</h2>
+            <p className="mt-1 text-sm text-mute">Where LPs placed their price ranges on Meteora DLMM, Raydium CLMM and Orca. Ranges show which way they expect price to go, or where they are willing to trade. Largest pools first.</p>
+            {s.lp.length === 0 && <p className="na mt-3">n/a: no Meteora, Raydium CLMM or Orca pool for {s.ticker} quoted in USDC/USDT/SOL with at least $10k liquidity.</p>}
+            {[...s.lp].sort((a, b) => (b.reserve_usd.value ?? 0) - (a.reserve_usd.value ?? 0)).map((p) => {
+              const v = venueOf(p.venue);
+              return (
+                <div key={p.address} className="mt-6">
+                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-semibold">
+                      {p.name} <span className="ml-1 rounded border border-rule px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-mute">{VENUE_SHORT[v]}</span>{' '}
+                      <a className="num text-xs" href={poolUrl(p.venue, p.address)} target="_blank" rel="noreferrer">{shortAddr(p.address)}</a>
+                    </h3>
+                    <p className="text-xs text-mute">
+                      Liquidity <Src s={p.reserve_usd} fmt={(x) => fmtUsd(x)} /> ·{' '}
+                      {v === 'meteora' ? (
+                        <>{p.summary.positions} open positions from {p.owners_checked} of {p.owners_total} owners</>
+                      ) : (
+                        <Calc
+                          text={`${p.summary.positions} largest of ${p.positions_total ?? '?'} open positions, ${p.owners_checked} owners`}
+                          how={`Positions with liquidity > 0 from RPC getProgramAccounts, ranked by current value.\nRead in detail: ${p.positions_checked} (${fmtUsd(p.checked_value_usd ?? null)} of ${fmtUsd(p.open_value_usd ?? null)} open value)\nFetched: ${fmtTime(p.fetched_at)}`}
+                        />
+                      )}
+                    </p>
+                  </div>
+                  <LpLadder pool={p} provenLps={proven} />
                 </div>
-                <LpLadder pool={p} provenLps={Object.values(snap.lp_wallets ?? {}).filter((x) => x.score.status === 'qualified').map((x) => x.address)} />
-              </div>
-            ))}
-            <Sources onchain meteora rpc />
+              );
+            })}
+            <Sources onchain meteora rpc clmm />
           </div>
         </div>
 
