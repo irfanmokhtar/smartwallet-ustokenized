@@ -29,10 +29,10 @@ Every number in the UI carries its source: hover or keyboard-focus it to see the
 
 | | |
 | --- | --- |
-| ![Flows: net buying and selling by proven wallets per stock, reported vs matched PnL, and what following 30 min late would have earned](docs/screenshots/1-flows.png) | ![Stock page for NVDA: tokenized market header, proven-wallet trades and the guarded follow-swap panel](docs/screenshots/2-stock.png) |
-| **Flows:** where proven wallets moved, and the cost of being late | **Stock:** proven-wallet trades and the guarded follow swap |
-| ![Trader page: CoinGecko reported PnL next to PnL matched to on-chain buys, with the score breakdown](docs/screenshots/3-wallet.png) | ![LP page: realized and open PnL, fees and positions across Raydium CLMM pools](docs/screenshots/4-lp.png) |
-| **Trader:** reported vs matched PnL and why the wallet is proven | **LP:** results across venues and where the LP is positioned now |
+| ![Flows: reported vs matched PnL, what following 30 min late would have earned, the pooled tail-or-fade verdict, and net flows per stock](docs/screenshots/1-flows.png) | ![Stock page for NVDA: tokenized market header, proven-wallet trades and the guarded follow-swap panel](docs/screenshots/2-stock.png) |
+| **Flows:** cost of being late, the pooled verdict (no edge after costs), and where proven wallets moved | **Stock:** proven-wallet trades and the guarded follow swap |
+| ![Trader page: proven wallet with its tail-or-fade verdict, CoinGecko reported PnL next to PnL matched to on-chain buys, and the score breakdown](docs/screenshots/3-wallet.png) | ![LP page: realized and open PnL, fees and positions across Raydium CLMM pools](docs/screenshots/4-lp.png) |
+| **Trader:** verdict badge, reported vs matched PnL, and why the wallet is proven | **LP:** results across venues and where the LP is positioned now |
 
 ## Method
 
