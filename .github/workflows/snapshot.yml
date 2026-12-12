@@ -1,0 +1,89 @@
+# Daily data refresh: rebuilds data/snapshot/latest.json and commits it.
+# The push to master makes Vercel redeploy with the new data.
+#
+# Repo secrets (Settings → Secrets and variables → Actions):
+#   COINGECKO_PRO_API_KEY  required
+#   SNAPSHOT_RPC_URL       optional, a private Solana RPC (public mainnet RPC is used otherwise)
+name: Daily snapshot
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # 00:00 UTC = 08:00 Malaysia
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
+      COINGECKO_ENVIRONMENT: pro
+      SNAPSHOT_RPC_URL: ${{ secrets.SNAPSHOT_RPC_URL }}
+    steps:
+      - name: Check secret is set
+        run: |
+          if [ -z "$COINGECKO_PRO_API_KEY" ]; then
+            echo "::error::Add the COINGECKO_PRO_API_KEY repository secret."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build snapshot (CoinGecko, Meteora, RPC)
+        run: npm run snapshot
+
+      - name: Meteora LP leaderboard
+        run: npm run snapshot:lp
+
+      - name: Raydium / Orca LPs (when present)
+        run: npm run --if-present snapshot:clmm
+
+      - name: Sanity-check the new snapshot
+        run: |
+          node -e '
+            const s = JSON.parse(require("fs").readFileSync("data/snapshot/latest.json", "utf8"));
+            const wallets = Object.keys(s.wallets ?? {}).length;
+            const proven = Object.values(s.wallets ?? {}).filter((w) => w.score?.status === "qualified").length;
+            const stocks = (s.stocks ?? []).length;
+            const calls = Object.values(s.calls ?? {}).reduce((a, b) => a + (typeof b === "number" ? b : 0), 0);
+            const errors = (s.errors ?? []).length;
+            const ageMin = (Date.now() - Date.parse(s.generated_at)) / 60000;
+            console.log({ generated_at: s.generated_at, stocks, wallets, proven, calls, errors });
+            const fail = [];
+            if (ageMin > 180) fail.push("snapshot is not from this run");
+            if (stocks < 10) fail.push(`only ${stocks} stocks`);
+            if (wallets < 500) fail.push(`only ${wallets} wallets`);
+            if (proven < 1) fail.push("no proven wallets");
+            if (errors > Math.max(50, calls * 0.05)) fail.push(`${errors} errors for ${calls} calls`);
+            if (fail.length) { console.error("::error::Snapshot rejected: " + fail.join("; ")); process.exit(1); }
+          '
+
+      - name: Commit and push
+        run: |
+          git config user.name "irfanmokhtar"
+          git config user.email "95620993+irfanmokhtar@users.noreply.github.com"
+          git add data/snapshot/latest.json
+          if git diff --cached --quiet; then
+            echo "No data change."
+            exit 0
+          fi
+          git commit -m "chore(snapshot): daily refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase origin master
+          git push origin HEAD:master

@@ -26,6 +26,8 @@ Working deadline: **15 Dec 2026** (listing gives no cut-off). Analyst form close
 
 - 2026-12-12 — Deploy prep: per-IP rate limits (tested `lib/rateLimit.ts`) on `/api/wallet`, `/api/quote`, `/api/execute`; instance-wide cap of 120 CoinGecko-backed requests/min; live calls 8 s timeout + 1 retry, Jupiter fetch aborts at 10/15 s, `maxDuration = 30`. Snapshot confirmed in every route's file trace. Production build checked locally (429 after 10 execute calls; quote 1.4 s, wallet 1.1 s).
 
+- 2026-12-12 — Daily data refresh: `.github/workflows/snapshot.yml` runs at 00:00 UTC (and on demand): tests → `snapshot` → `snapshot:lp` → `snapshot:clmm` if present → sanity gate (fresh, ≥10 stocks, ≥500 wallets, ≥1 proven, errors ≤ max(50, 5% of calls)) → commits `latest.json` only → Vercel redeploys. Needs repo secret `COINGECKO_PRO_API_KEY`; optional `SNAPSHOT_RPC_URL`. ~2.7k CoinGecko calls/run (~81k/month).
+
 ## Next
 - Vercel deploy (ask first): user adds `COINGECKO_PRO_API_KEY` (+ optional `JUPITER_API_KEY`) in Vercel env.
 - Record demo video; add live link + screenshots to README; submit.
