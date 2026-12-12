@@ -56,7 +56,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
             <div><dt className="text-xs text-mute">Return on deposits</dt><dd className="text-2xl"><Calc text={fmtPct(s.returnPct, { signed: true })} how={`(realized + open PnL) / ${fmtUsd(s.depositsUsd)} deposited\n${how}`} /></dd></div>
           </dl>
           <p className="mt-3 text-xs text-mute">PnL already includes fees: withdrawals + fees + current value − deposits, all venues alike (Meteora from its API, Raydium and Orca from on-chain events valued with CoinGecko hourly prices). {feeNote(s.feesUsd, s.realizedPnlUsd + s.unrealizedPnlUsd)}</p>
-          <table className="tbl mt-4">
+          <div className="mt-4 overflow-x-auto">
+            <table className="tbl">
             <thead><tr><th>Pool</th><th>Venue</th><th className="r">Positions</th><th className="r">Closed</th><th className="r">Realized</th><th className="r">Open (marked)</th><th className="r">Fees</th></tr></thead>
             <tbody>
               {w.pools.map((p) => (
@@ -71,7 +72,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
         <div className="panel p-5">
           <h2 className="font-display text-lg font-bold">Score breakdown</h2>
@@ -90,7 +92,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
       {open.length > 0 && (
         <section className="panel p-5">
           <h2 className="font-display text-xl font-bold">Where this LP is positioned now</h2>
-          <table className="tbl mt-3">
+          <div className="mt-3 overflow-x-auto">
+            <table className="tbl">
             <thead><tr><th>Pool</th><th>Venue</th><th className="r">Range (USD)</th><th>Against price</th><th className="r">Value</th><th className="r">PnL</th></tr></thead>
             <tbody>
               {open.map((q) => (
@@ -104,7 +107,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
           <p className="mt-2 text-xs text-mute">Meteora: open positions from the main snapshot ({fmtTime(snap.generated_at)}), up to 40 owners per pool. Raydium and Orca: the largest open positions per pool by current value, read from Solana RPC.</p>
         </section>
       )}
@@ -154,7 +158,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
                 <summary className="cursor-pointer text-sm">
                   <span className="font-semibold">{d.pool_name}</span> <span className="text-xs text-mute">{VENUE_LABEL[d.venue]} · {d.flows.length} event{d.flows.length === 1 ? "" : "s"} · {d.completeness_note}</span>
                 </summary>
-                <table className="tbl mt-2">
+                <div className="mt-2 overflow-x-auto">
+                  <table className="tbl">
                   <thead><tr><th>Time (UTC)</th><th>Action</th><th className="r">{d.stock_symbol}</th><th className="r">{d.quote_symbol}</th><th className="r">USD then</th><th>Tx</th></tr></thead>
                   <tbody>
                     {d.flows.map((f, i) => (
@@ -178,7 +183,8 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
                       </tr>
                     )}
                   </tbody>
-                </table>
+                  </table>
+                </div>
                 {d.result.naReason && <p className="na mt-2 text-xs">PnL n/a: {d.result.naReason}</p>}
               </details>
             ))}

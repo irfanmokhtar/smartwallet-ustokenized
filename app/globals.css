@@ -26,6 +26,11 @@
   main {
     overflow-x: clip;
   }
+  /* Grid items default to min-width: auto, so a wide table would stretch its panel past a phone screen
+     (and be clipped above). min-width: 0 lets the table's own overflow-x-auto wrapper scroll instead. */
+  main .grid > * {
+    min-width: 0;
+  }
   html {
     background: var(--color-paper);
     color: var(--color-ink);

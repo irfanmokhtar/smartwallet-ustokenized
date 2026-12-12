@@ -58,7 +58,8 @@ export default function MethodPage() {
         <p className="mt-2">
           A wallet needs at least {SCORE.minClosedTrades} closed trades (buys matched to later sells, first in first out) over at least {SCORE.minActiveSpanDays} days, in the last {SCORE.tradeLookbackDays} days, and positive matched PnL. Then it is scored out of 100:
         </p>
-        <table className="tbl mt-3">
+        <div className="mt-3 overflow-x-auto">
+          <table className="tbl">
           <thead><tr><th>Part</th><th className="r">Points</th><th>Full credit at</th></tr></thead>
           <tbody>
             <tr><td>Matched PnL (log scale, losses score 0)</td><td className="r num">{SCORE.weights.matchedPnl}</td><td className="num">${fmtNum(SCORE.fullPnlUsd)}</td></tr>
@@ -67,7 +68,8 @@ export default function MethodPage() {
             <tr><td>Days active</td><td className="r num">{SCORE.weights.span}</td><td className="num">{SCORE.fullSpanDays} days</td></tr>
             <tr><td>Overall wallet PnL positive (CoinGecko, as reported)</td><td className="r num">{SCORE.weights.overall}</td><td>yes/no</td></tr>
           </tbody>
-        </table>
+          </table>
+        </div>
       </section>
 
       <section>
@@ -168,7 +170,8 @@ export default function MethodPage() {
       <section>
         <h2 className="font-display text-2xl font-bold">Data sources</h2>
         <p className="mt-2">Powered by <a href="https://www.coingecko.com/en/api/" target="_blank" rel="noreferrer">CoinGecko API</a>. Endpoints used:</p>
-        <table className="tbl mt-3">
+        <div className="mt-3 overflow-x-auto">
+          <table className="tbl">
           <tbody>
             {ENDPOINTS.map(([e, why]) => (
               <tr key={e}><td className="num text-xs">{e}</td><td className="text-sm">{why}</td></tr>
@@ -178,7 +181,8 @@ export default function MethodPage() {
             <tr><td className="num text-xs">Solana RPC getAccountInfo, getSignaturesForAddress, getTransaction</td><td className="text-sm">Pool price; each Raydium/Orca position&rsquo;s transactions and program events (deposits, withdrawals, fees)</td></tr>
             <tr><td className="num text-xs">api.jup.ag /swap/v2/order, /execute</td><td className="text-sm">Swap quotes and sending your signed swap</td></tr>
           </tbody>
-        </table>
+          </table>
+        </div>
       </section>
     </article>
   );
