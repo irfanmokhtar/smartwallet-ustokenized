@@ -9,7 +9,8 @@
  */
 import { config as loadEnv } from 'dotenv';
 import { redactRpc, rpcEndpoint } from '../lib/rpcEndpoint';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { carryForwardLp } from '../lib/engine/lpMerge';
 import { cg, describeCgError } from '../lib/coingecko';
 import { FILTERS, FOLLOW, GUARD, SCORE } from '../config/filters';
 import type { Candle, Sourced, StockTrade } from '../lib/types';
@@ -671,6 +672,9 @@ async function buildFollow(stocks: Map<string, StockEntry>, wallets: Record<stri
     notes,
   };
   mkdirSync('data/snapshot', { recursive: true });
+  // Keep the last good Raydium/Orca LP data until snapshot:clmm replaces it (see carryForwardLp).
+  const prevPath = 'data/snapshot/latest.json';
+  carryForwardLp(existsSync(prevPath) ? (JSON.parse(readFileSync(prevPath, 'utf8')) as Snapshot) : null, snap);
   const body = JSON.stringify(snap);
   writeFileSync('data/snapshot/latest.json', body);
   writeFileSync(`data/snapshot/snapshot-${snap.generated_at.replace(/[:.]/g, '-')}.json`, body);

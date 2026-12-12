@@ -1,4 +1,4 @@
-import type { LpPoolRecord, LpVenue, LpWalletEntry } from '../snapshot-types';
+import type { LpPoolRecord, LpVenue, LpWalletEntry, Snapshot } from '../snapshot-types';
 import type { WalletStatus } from '../types';
 import { scoreLp } from './lpScore';
 
@@ -42,4 +42,29 @@ export function rebuildLpWallets(
     };
   }
   return out;
+}
+
+/**
+ * The main snapshot is rebuilt from scratch and only knows Meteora. Copy the last good Raydium/Orca
+ * results (and the LP method check) from the previous snapshot so a failed or skipped snapshot:clmm
+ * run leaves yesterday's data in place, each item still carrying its own fetched_at. A successful
+ * snapshot:clmm run replaces these by venue. Mutates and returns `next`.
+ */
+export function carryForwardLp(prev: Snapshot | null, next: Snapshot): Snapshot {
+  if (!prev) return next;
+  const isOther = (v: LpVenue | undefined) => (v ?? 'meteora') !== 'meteora';
+  const prevStocks = new Map(prev.stocks.map((s) => [s.ticker, s]));
+  for (const s of next.stocks) {
+    const old = prevStocks.get(s.ticker);
+    if (old) s.lp = [...s.lp.filter((p) => !isOther(p.venue)), ...old.lp.filter((p) => isOther(p.venue))];
+  }
+  for (const [addr, w] of Object.entries(next.wallets)) {
+    const old = prev.wallets[addr];
+    if (old?.lp_positions) w.lp_positions = [...(w.lp_positions ?? []).filter((x) => !isOther(x.venue)), ...old.lp_positions.filter((x) => isOther(x.venue))];
+  }
+  if (prev.lp_coverage && !next.lp_coverage) next.lp_coverage = prev.lp_coverage;
+  if (prev.lp_method_check && !next.lp_method_check) next.lp_method_check = prev.lp_method_check;
+  if (prev.lp_wallets_meta?.venues) next.lp_wallets_meta = { ...(prev.lp_wallets_meta ?? {}), ...(next.lp_wallets_meta ?? {}), venues: { ...prev.lp_wallets_meta.venues, ...(next.lp_wallets_meta?.venues ?? {}) } };
+  next.notes = [...next.notes, ...prev.notes.filter((n) => n.startsWith('clmm-lp:') && !next.notes.includes(n))];
+  return next;
 }

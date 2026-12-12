@@ -21,6 +21,7 @@ import { config as loadEnv } from 'dotenv';
 import { redactRpc, rpcEndpoint } from '../lib/rpcEndpoint';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readLpDetail, writeLpDetail } from '../lib/lpDetailFile';
+import { transferWindows, type TimeWindow } from '../lib/engine/windows';
 import { cg, describeCgError } from '../lib/coingecko';
 import {
   ORCA_POSITION_POOL_OFFSET,
@@ -288,20 +289,32 @@ async function getTxWithKeys(sig: string): Promise<RpcTxLite | null> {
   txCache.set(sig, fresh);
   return fresh;
 }
-// Transfer pages are reused for TRANSFER_CACHE_HOURS so a rerun soon after does not repeat ~8k calls.
-// Only successful responses are cached; windows are counted back from the run time.
-const TRANSFER_CACHE = '.cache/cg-transfers';
-const TRANSFER_CACHE_HOURS = 24;
-async function transfersCached(owner: string, token: string, windowIdx: number, page: number, fetchIt: () => Promise<any>): Promise<any> {
-  const file = `${TRANSFER_CACHE}/${owner}_${token}_${windowIdx}_${page}.json`;
+// Transfers come in fixed 30-day windows (lib/engine/windows.ts). A settled past window never changes,
+// so it is cached for good; the current window is reused for OPEN_WINDOW_HOURS (a same-day rerun),
+// then fetched again. Daily runs therefore fetch about one window per token instead of all of them.
+// Only successful responses are cached, and only the fields used below.
+const TRANSFER_CACHE = '.cache/cg-transfers-v2';
+const OPEN_WINDOW_HOURS = 6;
+const transferStats = { cached: 0, fetched: 0 };
+async function transfersCached(owner: string, token: string, w: TimeWindow, page: number, fetchIt: () => Promise<any>): Promise<any> {
+  const file = `${TRANSFER_CACHE}/${owner}_${token}_${w.id}_${page}.json`;
   if (existsSync(file)) {
     const c = JSON.parse(readFileSync(file, 'utf8'));
-    if (Date.now() - c.at < TRANSFER_CACHE_HOURS * 3600_000) return c.body;
+    if (c.final || Date.now() - c.at < OPEN_WINDOW_HOURS * 3600_000) {
+      transferStats.cached++;
+      return c.body;
+    }
   }
   const body = await fetchIt();
+  transferStats.fetched++;
   if (body) {
+    const slim = {
+      data: (body.data ?? []).map((r: any) => ({ attributes: { tx_hash: r.attributes.tx_hash, from_address: r.attributes.from_address, to_address: r.attributes.to_address, block_timestamp: r.attributes.block_timestamp } })),
+      meta: { next_cursor: body.meta?.next_cursor ?? null },
+    };
     mkdirSync(TRANSFER_CACHE, { recursive: true });
-    writeFileSync(file, JSON.stringify({ at: Date.now(), body: { data: body.data, meta: body.meta } }));
+    writeFileSync(file, JSON.stringify({ at: Date.now(), final: w.final, body: slim }));
+    return slim;
   }
   return body;
 }
@@ -448,16 +461,18 @@ async function main() {
     const tokens = [...new Set(myPools.flatMap((p) => [p.stockMint, p.quoteMint]))];
     const txPools = new Map<string, Set<string>>();
     for (const token of tokens)
-      for (let end = nowTs; end > nowTs - LOOKBACK_DAYS * 86400; end -= 30 * 86400) {
+      for (const w of transferWindows(nowTs, LOOKBACK_DAYS)) {
         let cursor: string | undefined;
         for (let page = 0; page < MAX_TRANSFER_PAGES; page++) {
-          const r: any = await transfersCached(owner, token, Math.round((nowTs - end) / (30 * 86400)), page, () =>
+          const r: any = await transfersCached(owner, token, w, page, () =>
             call('/onchain/networks/solana/wallets/{address}/transfers', () =>
-              client.onchain.networks.wallets.transfers.get(owner, { network: NETWORK, token, from: String(end - 30 * 86400 + 1), to: String(end), per_page: 100, ...(cursor ? { cursor } : {}) } as any),
+              client.onchain.networks.wallets.transfers.get(owner, { network: NETWORK, token, from: String(w.from), to: String(w.to), per_page: 100, ...(cursor ? { cursor } : {}) } as any),
             ),
           );
           for (const row of r?.data ?? []) {
             const a = row.attributes;
+            // Aligned windows reach a little past the lookback; keep the search exactly LOOKBACK_DAYS long.
+            if (Date.parse(a.block_timestamp) / 1000 < nowTs - LOOKBACK_DAYS * 86400) continue;
             const pool = poolByAddr.has(a.from_address) ? a.from_address : poolByAddr.has(a.to_address) ? a.to_address : null;
             if (pool) (txPools.get(a.tx_hash) ?? txPools.set(a.tx_hash, new Set()).get(a.tx_hash)!).add(pool);
           }
@@ -510,7 +525,7 @@ async function main() {
       knownKeys.add(p.key);
     }
     ownersDone++;
-    if (ownersDone % 20 === 0 || ownersDone === owners.length) log(`  owners ${ownersDone}/${owners.length}; positions ${positions.length}; cg ${calls.coingecko}; rpc ${calls.rpc}`);
+    if (ownersDone % 20 === 0 || ownersDone === owners.length) log(`  owners ${ownersDone}/${owners.length}; positions ${positions.length}; cg ${calls.coingecko}; rpc ${calls.rpc}; transfer pages cached ${transferStats.cached}, fetched ${transferStats.fetched}`);
   });
 
   log('\n[6] pricing');

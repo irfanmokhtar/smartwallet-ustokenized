@@ -22,7 +22,7 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
-    # main snapshot ~35 min, Meteora LPs ~2 min, Raydium/Orca LPs ~40 min with a warm transaction cache
+    # main snapshot ~35 min, Meteora LPs ~2 min, Raydium/Orca LPs ~15 min warm (~1h45m on the first, cold run)
     timeout-minutes: 180
     env:
       COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
@@ -46,13 +46,16 @@ jobs:
 
       - run: npm ci
 
-      # Confirmed Solana transactions never change: keep them between runs so snapshot:clmm only fetches new ones.
-      - name: Restore transaction cache
-        uses: actions/cache@v4
+      # Confirmed Solana transactions and settled transfer windows never change: keep them between runs
+      # so snapshot:clmm only fetches what is new. Saved at the end even if a step fails or times out.
+      - name: Restore LP cache
+        uses: actions/cache/restore@v4
         with:
-          path: .cache/clmm-tx
-          key: clmm-tx-${{ github.run_id }}
-          restore-keys: clmm-tx-
+          path: |
+            .cache/clmm-tx
+            .cache/cg-transfers-v2
+          key: lp-cache-${{ github.run_id }}
+          restore-keys: lp-cache-
 
       - name: Unit tests
         run: npm test
@@ -63,8 +66,18 @@ jobs:
       - name: Meteora LP leaderboard
         run: npm run snapshot:lp
 
+      # Optional extra: if it fails or runs long, keep going so the main snapshot is still committed.
+      # The script writes nothing unless it finishes cleanly, so latest.json stays consistent.
       - name: Raydium / Orca LPs (when present)
         run: npm run --if-present snapshot:clmm
+        timeout-minutes: 120
+        continue-on-error: true
+
+      # Re-checks the LP history method against Meteora's own accounting (~250 CoinGecko calls); shown on /method.
+      - name: LP method check
+        run: npm run --if-present validate:lp
+        timeout-minutes: 20
+        continue-on-error: true
 
       - name: Sanity-check the new snapshot
         run: |
@@ -85,6 +98,15 @@ jobs:
             if (errors > Math.max(50, calls * 0.05)) fail.push(`${errors} errors for ${calls} calls`);
             if (fail.length) { console.error("::error::Snapshot rejected: " + fail.join("; ")); process.exit(1); }
           '
+
+      - name: Save LP cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .cache/clmm-tx
+            .cache/cg-transfers-v2
+          key: lp-cache-${{ github.run_id }}
 
       - name: Commit and push
         run: |
