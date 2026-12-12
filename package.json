@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "snapshot": "tsx scripts/build-snapshot.ts",
     "spike": "tsx scripts/spike.ts",
-    "snapshot:lp": "tsx scripts/build-lp-leaderboard.ts"
+    "snapshot:lp": "tsx scripts/build-lp-leaderboard.ts",
+    "snapshot:clmm": "tsx scripts/build-clmm-lp.ts",
+    "validate:lp": "tsx scripts/validate-lp-method.ts"
   },
   "dependencies": {
     "@coingecko/coingecko-typescript": "^9.1.0",

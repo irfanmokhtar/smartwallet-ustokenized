@@ -4,17 +4,17 @@
 
 Entry for the CoinGecko × Superteam Earn "Long Tail" hackathon, Trading & Financial Markets track.
 
-Tokenized stocks (Backpack Securities, xStocks, Ondo) now trade on Solana DEXes, and "smart wallet" lists for them look impressive. Most of that is noise. CoinGecko's wallet PnL counts tokens that arrive by transfer at zero cost, so an address that receives stock tokens from an issuer or exchange and sells them looks like a genius. This app separates wallets that actually trade well from the rest, shows what they and the best Meteora LPs are doing, and shows honestly what copying them would have earned.
+Tokenized stocks (Backpack Securities, xStocks, Ondo) now trade on Solana DEXes, and "smart wallet" lists for them look impressive. Most of that is noise. CoinGecko's wallet PnL counts tokens that arrive by transfer at zero cost, so an address that receives stock tokens from an issuer or exchange and sells them looks like a genius. This app separates wallets that actually trade well from the rest, shows what they and the best LPs (Meteora, Raydium CLMM, Orca) are doing, and shows honestly what copying them would have earned.
 
 ## What it shows
 
 | Page | What you get |
 | --- | --- |
 | **Flows** (`/`) | Net buying/selling by proven traders per stock, 24h and 7d, all wrappers combined; reported vs matched PnL; what following at 30 min delay would have earned |
-| **Stock** (`/stock/NVDA`) | Tokenized-market header (CoinGecko RWA data), proven-trader trades, a Meteora LP range ladder in USD, wrapper liquidity, and the guarded follow swap |
+| **Stock** (`/stock/NVDA`) | Tokenized-market header (CoinGecko RWA data), proven-trader trades, LP range ladders in USD for Meteora, Raydium CLMM and Orca pools, wrapper liquidity, and the guarded follow swap |
 | **Traders** (`/wallets`) | Every seed wallet: proven, unproven, unprofitable, or flagged (with the reason in plain words) |
 | **Trader** (`/wallet/{address}`) | Reported vs matched PnL per token, score breakdown, follow-cost at 5/30/60 min, holdings, tokens received by transfer, LP positions, live CoinGecko refresh |
-| **LPs** (`/lps`, `/lp/{address}`) | Meteora LPs in the stock pools, scored on their open and closed position history, plus where each is positioned now |
+| **LPs** (`/lps`, `/lp/{address}`) | LPs in the stock pools on Meteora, Raydium CLMM and Orca, scored across venues on their open and closed position history; per-position deposit/withdrawal/fee history with PnL and "vs holding" for Raydium and Orca |
 | **Method** (`/method`) | Every threshold (read live from `config/filters.ts`), every endpoint, every limit |
 
 Every number in the UI carries its source: hover or keyboard-focus it to see the endpoint and fetch time. Missing data shows "n/a" with the reason.
@@ -62,6 +62,19 @@ Owners of Meteora DLMM positions in each tracked pool come from Solana RPC (`get
 
 LP ranges are quoted by Meteora in the pool's quote token (USDC or SOL). Stance (above / around / below price) is computed in those units; USD ranges are `range × CoinGecko price / pool active price`.
 
+### 5b. Raydium CLMM and Orca LPs
+Raydium CLMM holds about 2.6× Meteora's tokenized-stock liquidity, and neither Raydium nor Orca has a per-wallet position API (research: `docs/lp-venues-research.md`). So `npm run snapshot:clmm` reads the programs directly (decoders and maths in `lib/engine/clmm.ts`, tested on real mainnet accounts and transactions):
+
+1. Pools: CoinGecko `/tokens/{mint}/pools`, Raydium CLMM / Orca, stock vs USDC/USDT/SOL, ≥ $10k, top 2 per stock and venue.
+2. Open positions: RPC `getProgramAccounts` (Raydium `PersonalPositionState`, Orca `Position`) → tick range and liquidity. Range price = `1.0001^tick`; tokens held from liquidity and the pool's `sqrt_price`. The largest positions per pool by current value are read in detail; owner = holder of the position NFT.
+3. History per position: `getSignaturesForAddress` + `getTransaction`, decoded from the programs' Anchor events: `CreatePersonalPositionEvent` / `IncreaseLiquidityEvent` / `DecreaseLiquidityEvent` (Raydium; fees ride on the decrease) and `PositionOpened` / `LiquidityIncreased` / `LiquidityDecreased` (Orca; fee claims emit no event, so the fee is what left the pool vaults beyond the principal, credited to the one known position of that owner whose account the transaction touched (ambiguous claims are left out and counted in the snapshot notes), and marked unusable if a swap hit the same pool in that transaction).
+4. Closed positions: their accounts are gone, so we search each owner's CoinGecko `/wallets/{address}/transfers` (120 days, 30-day windows) for transfers with the pool as counterparty, then decode those transactions.
+5. USD: each flow at the CoinGecko `/tokens/{mint}/ohlcv/hour` close of that hour; open positions at CoinGecko `token_price`.
+6. A position counts only if its history is complete: opening deposit found and liquidity added − removed = on-chain liquidity (0 if closed). Otherwise PnL is n/a with the reason. PnL = withdrawals + fees + value − deposits (Meteora's definition), and "vs holding" = (value + withdrawn + fees) − deposited tokens, all at today's price.
+7. LPs are scored once across Meteora, Raydium and Orca (`lib/engine/lpMerge.ts`).
+
+`npm run validate:lp` checks the transfer search and the hourly valuation against Meteora's own per-position accounting (results on `/method`). Not counted: Raydium reward emissions and Orca reward claims; smaller venues (Byreal, Raydium AMM/CPMM, PumpSwap); prop AMMs such as ZeroFi have no outside LPs.
+
 ### 6. Flows
 Buys minus sells by proven traders only, last 24h and 7d, wrappers combined. Swaps between wrappers of the same stock are excluded. One routed swap can fill across several pools; fills of the same transaction are merged at the volume-weighted price before follow-cost.
 
@@ -90,12 +103,14 @@ Powered by [CoinGecko API](https://www.coingecko.com/en/api/) (official TypeScri
 | `/onchain/wallets/{address}/pnl` | Per-token buys/sells, reported PnL (also live refresh) |
 | `/onchain/networks/solana/wallets/{address}/trades` | Trades for FIFO metrics, flows, follow-cost |
 | `/onchain/wallets/{address}/balances` | Holdings (also live refresh) |
-| `/onchain/networks/solana/wallets/{address}/transfers` | Tokens received without a buy |
-| `/onchain/networks/solana/tokens/{mint}/pools` | Meteora pools to inspect |
+| `/onchain/networks/solana/wallets/{address}/transfers` | Tokens received without a buy; LP deposits/withdrawals with a pool (closed Raydium/Orca positions) |
+| `/onchain/networks/solana/tokens/{mint}/pools` | Meteora, Raydium CLMM and Orca pools to inspect; LP liquidity by venue |
+| `/onchain/networks/solana/tokens/{mint}/ohlcv/hour` | USD value of each LP flow at its time |
+| `/onchain/simple/networks/solana/token_price/{addresses}` | Current value of open LP positions |
 | `/onchain/networks/solana/tokens/{mint}/ohlcv/minute` | Follower entry prices |
 | `/onchain/networks/solana/tokens/{address}` | Live reference price for the swap guard |
 
-Also: [Meteora DLMM API](https://dlmm.datapi.meteora.ag/swagger-ui/) (`/pools/{address}`, `/positions/{pool}/pnl`), Solana RPC `getProgramAccounts`, and [Jupiter Swap API](https://developers.jup.ag) (`/swap/v2/order`, `/swap/v2/execute`).
+Also: [Meteora DLMM API](https://dlmm.datapi.meteora.ag/swagger-ui/) (`/pools/{address}`, `/positions/{pool}/pnl`), Solana RPC (`getProgramAccounts`, `getAccountInfo`, `getSignaturesForAddress`, `getTransaction`), and [Jupiter Swap API](https://developers.jup.ag) (`/swap/v2/order`, `/swap/v2/execute`).
 
 Data provided by [CoinGecko](https://www.coingecko.com). On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com).
 
@@ -112,14 +127,16 @@ Rebuild the data (optional):
 
 ```bash
 npm run snapshot      # ~35 min, ~2,700 CoinGecko calls, throttled to 4/s
-npm run snapshot:lp   # LP leaderboard from Meteora + RPC, no CoinGecko calls
+npm run snapshot:lp   # Meteora LP leaderboard from Meteora + RPC, no CoinGecko calls
+npm run snapshot:clmm # Raydium CLMM + Orca positions and histories (RPC + CoinGecko), then rescoring across venues
+npm run validate:lp   # cross-check of the LP history method against Meteora
 ```
 
-Keys are read server-side only (route handlers and scripts) and never reach the browser. `JUPITER_API_KEY` is optional; keyless Jupiter works at a low rate.
+Keys are read server-side only (route handlers and scripts) and never reach the browser. `JUPITER_API_KEY` is optional; keyless Jupiter works at a low rate. `HELIUS_API_KEY` (or a full `SNAPSHOT_RPC_URL`) is optional and used by the snapshot scripts only: the free Helius plan runs `snapshot:clmm` about 2× faster than the public RPC. RPC errors are redacted before they are logged or stored.
 
 ## Architecture
 
-- `lib/engine/*`: pure, unit-tested calculations (PnL, FIFO, filters, scores, flows, LP stance and score, follow-cost, swap guard). No I/O.
+- `lib/engine/*`: pure, unit-tested calculations (PnL, FIFO, filters, scores, flows, LP stance and score, CLMM decoding and position PnL, follow-cost, swap guard). No I/O.
 - `scripts/build-snapshot.ts`: builds `data/snapshot/latest.json`; every stored number is `{value, source_endpoint, fetched_at}`.
 - `app/api/wallet/[address]`: live CoinGecko refresh (cached 2 min). `app/api/quote`, `app/api/execute`: guarded Jupiter swap.
 - `config/filters.ts`: every threshold.

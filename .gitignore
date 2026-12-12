@@ -24,3 +24,6 @@ logs/
 .vercel
 coverage/
 .claude/settings.local.json
+
+# script caches (immutable on-chain transactions)
+.cache/

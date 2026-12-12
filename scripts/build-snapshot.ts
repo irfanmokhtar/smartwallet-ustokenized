@@ -8,6 +8,7 @@
  * All maths lives in lib/engine (pure, unit-tested). This file only fetches and wires.
  */
 import { config as loadEnv } from 'dotenv';
+import { redactRpc, rpcEndpoint } from '../lib/rpcEndpoint';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cg, describeCgError } from '../lib/coingecko';
 import { FILTERS, FOLLOW, GUARD, SCORE } from '../config/filters';
@@ -37,7 +38,8 @@ const LP_MAX_OWNERS_PER_POOL = 40;
 const NETWORK = 'solana';
 const METEORA = 'https://dlmm.datapi.meteora.ag';
 const DLMM_PROGRAM = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo';
-const RPC = process.env.SNAPSHOT_RPC_URL ?? process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? 'https://api.mainnet-beta.solana.com';
+const RPC_EP = rpcEndpoint();
+const RPC = RPC_EP.url;
 const DEFAULT_FOLLOW_SIZE = 1_000;
 const QUOTES: Record<string, string> = {
   EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC',
@@ -100,12 +102,12 @@ async function rpc<T = any>(method: string, params: unknown[]): Promise<T | null
     const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
     const j: any = await r.json();
     if (j.error) {
-      errors.push({ endpoint: `rpc ${method}`, status: j.error.code ?? 'rpc', message: String(j.error.message).slice(0, 200) });
+      errors.push({ endpoint: `rpc ${method}`, status: j.error.code ?? 'rpc', message: redactRpc(String(j.error.message), RPC_EP).slice(0, 200) });
       return null;
     }
     return j.result as T;
   } catch (err) {
-    errors.push({ endpoint: `rpc ${method}`, status: 'error', message: String(err).slice(0, 200) });
+    errors.push({ endpoint: `rpc ${method}`, status: 'error', message: redactRpc(String(err), RPC_EP).slice(0, 200) });
     return null;
   }
 }

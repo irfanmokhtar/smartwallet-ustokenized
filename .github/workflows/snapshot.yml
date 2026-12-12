@@ -1,9 +1,10 @@
-# Daily data refresh: rebuilds data/snapshot/latest.json and commits it.
+# Daily data refresh: rebuilds data/snapshot/latest.json (+ lp-detail.json) and commits them.
 # The push to master makes Vercel redeploy with the new data.
 #
 # Repo secrets (Settings → Secrets and variables → Actions):
 #   COINGECKO_PRO_API_KEY  required
-#   SNAPSHOT_RPC_URL       optional, a private Solana RPC (public mainnet RPC is used otherwise)
+#   HELIUS_API_KEY         optional, Helius key for a faster Solana RPC
+#   SNAPSHOT_RPC_URL       optional, a private Solana RPC URL (public mainnet RPC is used otherwise)
 name: Daily snapshot
 
 on:
@@ -21,11 +22,13 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # main snapshot ~35 min, Meteora LPs ~2 min, Raydium/Orca LPs ~40 min with a warm transaction cache
+    timeout-minutes: 180
     env:
       COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
       COINGECKO_ENVIRONMENT: pro
       SNAPSHOT_RPC_URL: ${{ secrets.SNAPSHOT_RPC_URL }}
+      HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
     steps:
       - name: Check secret is set
         run: |
@@ -42,6 +45,14 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # Confirmed Solana transactions never change: keep them between runs so snapshot:clmm only fetches new ones.
+      - name: Restore transaction cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/clmm-tx
+          key: clmm-tx-${{ github.run_id }}
+          restore-keys: clmm-tx-
 
       - name: Unit tests
         run: npm test
@@ -79,7 +90,7 @@ jobs:
         run: |
           git config user.name "irfanmokhtar"
           git config user.email "95620993+irfanmokhtar@users.noreply.github.com"
-          git add data/snapshot/latest.json
+          git add data/snapshot/latest.json data/snapshot/lp-detail.json
           if git diff --cached --quiet; then
             echo "No data change."
             exit 0

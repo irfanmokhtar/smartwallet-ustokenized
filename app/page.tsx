@@ -5,6 +5,7 @@ import { fmtNum, fmtPct, fmtUsd, shortAddr } from '@/lib/format';
 import { Calc, Src } from '@/components/Src';
 import { NetBar, Sources, Sparkline, StatusBadge } from '@/components/bits';
 import { FOLLOW } from '@/config/filters';
+import { VENUE_DEX_IDS, VENUE_SHORT } from '@/lib/venues';
 
 export default function FlowsPage() {
   const snap = getSnapshot();
@@ -14,6 +15,10 @@ export default function FlowsPage() {
   const count = (s: string) => wallets.filter((w) => w.status === s).length;
   const proven = wallets.filter((w) => w.status === 'qualified').sort((a, b) => b.score.total - a.score.total);
   const provenLps = Object.values(snap.lp_wallets ?? {}).filter((w) => w.score.status === 'qualified').length;
+  const lpVenues = (['meteora', 'raydium-clmm', 'orca'] as const).filter((v) => v === 'meteora' || snap.lp_wallets_meta?.venues?.[v]).map((v) => VENUE_SHORT[v]).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const cov = snap.lp_coverage;
+  const covTotal = cov ? Object.values(cov.by_venue).reduce((a, x) => a + x.reserve_usd, 0) : 0;
+  const covTracked = cov ? (['meteora', 'raydium-clmm', 'orca'] as const).filter((v) => v === 'meteora' || snap.lp_wallets_meta?.venues?.[v]).reduce((a, v) => a + VENUE_DEX_IDS[v].reduce((b, id) => b + (cov.by_venue[id]?.reserve_usd ?? 0), 0), 0) : 0;
   const reported = wallets.reduce((a, w) => a + (w.cg_reported_realized_stocks.value ?? 0), 0);
   const matched = wallets.reduce((a, w) => a + (w.matched_pnl_stocks.value ?? 0), 0);
   const delay = String(FOLLOW.delaysMin[1]);
@@ -40,7 +45,7 @@ export default function FlowsPage() {
           </p>
           <p className="mt-3 text-mute">
             {count('flagged')} flagged as bots, market makers, arbitrage or LP · {count('unprofitable')} unprofitable · {count('unproven')} too new to judge ·{' '}
-            <span className="text-buy">{proven.length} proven</span>. {snap.lp_wallets_meta && <>Separately, <Link href="/lps">{provenLps} proven Meteora LPs</Link>. </>}<Link href="/method">How wallets are judged</Link>
+            <span className="text-buy">{proven.length} proven</span>. {snap.lp_wallets_meta && <>Separately, <Link href="/lps">{provenLps} proven LPs</Link> on {lpVenues}. </>}<Link href="/method">How wallets are judged</Link>
           </p>
         </div>
       </section>
@@ -61,7 +66,7 @@ export default function FlowsPage() {
                 <th className="w-48"><span className="sr-only">Net flow bar</span></th>
                 <th className="r">Buyers / sellers</th>
                 <th className="r">Net 24h</th>
-                <th className="r" title="Distinct LP owners whose Meteora range sits above / around / below price">LP above · around · below</th>
+                <th className="r" title="Distinct LP owners whose range (Meteora DLMM, Raydium CLMM, Orca) sits above / around / below price">LP above · around · below</th>
               </tr>
             </thead>
             <tbody>
@@ -90,14 +95,19 @@ export default function FlowsPage() {
                     ) : (
                       <td colSpan={4} className="na text-xs">n/a: no proven-wallet trades in 7 days</td>
                     )}
-                    <td className="r num text-xs">{s.lp.length ? `${lp.above} · ${lp.around} · ${lp.below}` : <span className="na">no DLMM pool</span>}</td>
+                    <td className="r num text-xs">{s.lp.length ? `${lp.above} · ${lp.around} · ${lp.below}` : <span className="na">no LP pool ≥ $10k</span>}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        <Sources cg onchain meteora rpc />
+        {cov && covTotal > 0 && (
+          <p className="mt-2 text-xs text-mute">
+            LP columns cover {lpVenues}: <Calc text={fmtUsd(covTracked)} how={`Sum of reserve_in_usd for ${lpVenues} pools of the tracked stock tokens\nOut of ${fmtUsd(covTotal)} across all ${Object.keys(cov.by_venue).length} DEXes (incl. prop AMMs and launchpads with no outside LPs)\nSource: ${cov.source_endpoint}\nFetched: ${cov.fetched_at.slice(0, 16)} UTC`} /> of {fmtUsd(covTotal)} stock-pool liquidity ({fmtPct((covTracked / covTotal) * 100, { digits: 0 })}). Largest positions per pool only; see each stock page.
+          </p>
+        )}
+        <Sources cg onchain meteora rpc clmm />
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[1fr_1.6fr]">
