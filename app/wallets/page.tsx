@@ -2,8 +2,16 @@ import Link from 'next/link';
 import { getSnapshot } from '@/lib/server/snapshot';
 import { fmtNum, fmtPct, fmtUsd, shortAddr } from '@/lib/format';
 import { Src } from '@/components/Src';
-import { Sources, StatusBadge } from '@/components/bits';
+import { Sources, StatusBadge, VerdictBadge } from '@/components/bits';
 import type { WalletStatus } from '@/lib/types';
+import { EVIDENCE, FOLLOW } from '@/config/filters';
+import { minStocksForVerdict } from '@/lib/engine/evidence';
+
+/** What a wallet still lacks for a verdict, e.g. "4 of 10 trades · 2 of 6 stocks"; "could be luck" or "no gain after costs" when both are met. */
+function verdictProgress(n: number, stocks: number, minTrades: number, minStocks: number, tested: boolean): string {
+  const parts = [n < minTrades ? `${n} of ${minTrades} trades` : '', stocks < minStocks ? `${stocks} of ${minStocks} stocks` : ''].filter(Boolean);
+  return parts.length ? parts.join(' · ') : tested ? 'could be luck' : 'no gain after costs';
+}
 
 const TABS: { key: WalletStatus; label: string }[] = [
   { key: 'qualified', label: 'Proven' },
@@ -18,6 +26,7 @@ export default async function WalletsPage({ searchParams }: { searchParams: Prom
   const snap = getSnapshot();
   if (!snap) return <p className="na">No snapshot yet.</p>;
   const all = Object.values(snap.wallets);
+  const evc = snap.evidence_summary?.config ?? EVIDENCE;
   const rows = all
     .filter((w) => w.status === status)
     .sort((a, b) => (status === 'qualified' ? b.score.total - a.score.total : Math.abs(b.cg_reported_realized_stocks.value ?? 0) - Math.abs(a.cg_reported_realized_stocks.value ?? 0)));
@@ -40,13 +49,23 @@ export default async function WalletsPage({ searchParams }: { searchParams: Prom
       <div className="panel overflow-x-auto">
         <table className="tbl tbl-sticky">
           <thead>
-            <tr><th>Wallet</th><th className="r">Score</th><th className="r">Reported PnL</th><th className="r">Matched PnL</th><th className="r">Covered</th><th className="r">Closed trades</th><th>{status === 'qualified' ? 'Win rate' : 'Why'}</th></tr>
+            <tr><th>Wallet</th><th className="r">Score</th>{status === 'qualified' && <th>Verdict</th>}<th className="r">Reported PnL</th><th className="r">Matched PnL</th><th className="r">Covered</th><th className="r">Closed trades</th><th>{status === 'qualified' ? 'Win rate' : 'Why'}</th></tr>
           </thead>
           <tbody>
             {rows.slice(0, 300).map((w) => (
               <tr key={w.address}>
                 <td><Link className="num" href={`/wallet/${w.address}`}>{shortAddr(w.address)}</Link> <StatusBadge status={w.status} /></td>
                 <td className="r num">{w.score.total.toFixed(0)}</td>
+                {status === 'qualified' && <td>{w.evidence?.verdict ? (
+                  <>
+                    <VerdictBadge label={w.evidence.verdict.label} reason={w.evidence.verdict.reason} />
+                    {w.evidence.verdict.label === 'insufficient' && (
+                      <span className="mt-1 block whitespace-nowrap text-xs text-mute" title={w.evidence.verdict.reason}>
+                        {verdictProgress(w.evidence.verdict.n, w.evidence.verdict.stocks, evc.minFollowTrades, minStocksForVerdict(evc.maxPValue), w.evidence.verdict.p_value !== null)}
+                      </span>
+                    )}
+                  </>
+                ) : <span className="na" title={w.evidence ? `No trades in the last ${FOLLOW.lookbackDays} days to follow` : 'This snapshot has no evidence data yet'}>n/a</span>}</td>}
                 <td className="r"><Src s={w.cg_reported_realized_stocks} fmt={(v) => fmtUsd(v, { signed: true })} /></td>
                 <td className="r"><Src s={w.matched_pnl_stocks} fmt={(v) => fmtUsd(v, { signed: true })} /></td>
                 <td className="r"><Src s={w.cost_basis_coverage} fmt={(v) => fmtPct(v * 100, { digits: 0 })} /></td>

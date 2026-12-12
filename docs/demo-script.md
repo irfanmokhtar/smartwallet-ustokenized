@@ -23,8 +23,10 @@ Record at 1280×800. Use the deployed URL (or `npm run dev`). Numbers below are 
 - "LPs are judged separately, on their open and closed Meteora positions. 14 of 376 are proven." Show the top proven LP: realized PnL, fees, win rate.
 - Switch to **Unprofitable**, open the biggest MU LP: "It earned $969k in fees and one position made $205k, but across 8 closed positions it lost $909k. One big win isn't a record." 
 
-## 2:05 – Is following worth it? (Flows, bottom-left; then a trader page)
-- "Copying 30 minutes late, after slippage, followers did slightly worse than the leaders, and the leaders were slightly negative this week. We show that rather than hide it."
+## 2:05 – Is following worth it? (Flows, verdict panel; then Traders and a trader page)
+- Point at **"Is following proven wallets worth it?"**: "We pooled every followed trade of the proven wallets, 30 minutes late, after slippage: followers lost about 1% per trade. Doing the opposite looks positive, but a result that good comes up by chance a third of the time. So the badge says **No edge after costs**, not Fade." Hover a number for its source.
+- "One by one, the same test: it counts stocks, not trades, because trades in one stock move together. A wallet with no edge gets a Tail or Fade at most 5% of the time; we checked that with a simulation test." Open **Traders**: verdict column, and "Not enough evidence" rows say what is missing ("3 of 6 stocks").
+- "Copying 30 minutes late, after slippage, followers did worse than the leaders. We show that rather than hide it."
 - Open a proven trader: score breakdown, reported vs matched per token, follow-cost at 5/30/60 min. Click **Fetch now** for the live CoinGecko refresh.
 
 ## 2:35 – The guarded follow (NVDA page, Follow panel)

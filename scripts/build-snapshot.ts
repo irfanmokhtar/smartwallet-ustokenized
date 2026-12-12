@@ -18,6 +18,8 @@ import type { FollowTradeEntry, LpPoolEntry, LpPositionEntry, Snapshot, StockEnt
 import { aggregateCoverage, costBasisCoverage, matchedPnl, parseTradeStats } from '../lib/engine/pnl';
 import { activeSpanDays, fifoLots, medianHoldSeconds, mergeFills, normalizeTrade, profitableLotShare, tradesPerActiveDay } from '../lib/engine/trades';
 import { classifyWallet } from '../lib/engine/filters';
+import type { LotTuple } from '../lib/engine/evidence';
+import { applyEvidence } from '../lib/walletEvidence';
 import { scoreWallet } from '../lib/engine/score';
 import { netFlows, type WalletTrade } from '../lib/engine/flows';
 import { lpStanceSummary, rangeStance, rangeToUsd } from '../lib/engine/lp';
@@ -42,6 +44,8 @@ const DLMM_PROGRAM = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo';
 const RPC_EP = rpcEndpoint();
 const RPC = RPC_EP.url;
 const DEFAULT_FOLLOW_SIZE = 1_000;
+/** Each wallet's stock trades in the follow window (FOLLOW.lookbackDays), filled in buildWallets, read by buildFollow. */
+const followSource = new Map<string, StockTrade[]>();
 const QUOTES: Record<string, string> = {
   EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC',
   Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT',
@@ -428,8 +432,12 @@ async function buildWallets(seeds: Map<string, Seed>, stocks: Map<string, StockE
       entry.score = scoreWallet({ matchedPnlUsd: matched, overallRealizedUsd: num(attrs.total_realized_pnl_usd), closedLots: m.closed, activeSpanDays: m.span, consistency: m.cons, flags: entry.flags });
       entry.status = entry.score.status;
       if (tr.truncated) entry.score.reasons.push('Trade history truncated (page cap); metrics use the most recent trades only.');
-      const weekAgo = Date.now() / 1000 - FOLLOW.lookbackDays * 86400;
-      entry.recent_trades = tr.stock.filter((t) => t.ts >= weekAgo).sort((x, y) => y.ts - x.ts).slice(0, 200);
+      const nowS = Date.now() / 1000;
+      entry.recent_trades = tr.stock.filter((t) => t.ts >= nowS - FOLLOW.recentDays * 86400).sort((x, y) => y.ts - x.ts).slice(0, 200);
+      // Follow-cost uses a longer window, uncapped; kept in memory only (stored as follow.trades for proven wallets).
+      followSource.set(a, tr.stock.filter((t) => t.ts >= nowS - FOLLOW.lookbackDays * 86400 && !t.wrapper_swap));
+      // Closed lots for the luck test and out-of-sample check (lib/walletEvidence.ts); 8 significant digits keep the file small.
+      entry.lots = closed.map((l) => [l.qty, l.buy_ts, l.sell_ts, l.buy_price, l.sell_price].map((x) => Number(x.toPrecision(8))) as LotTuple);
     }
     wallets[a] = entry;
     if ((i + 1) % 25 === 0) log(`  …${i + 1}/${candidates.length}`);
@@ -604,7 +612,9 @@ async function fetchMinuteCandles(mint: string, sinceTs: number): Promise<{ cand
   const out: Candle[] = [];
   let before: number | undefined;
   let at = nowIso();
-  for (let i = 0; i < 12; i++) {
+  // 1000 minute candles per call: enough pages to reach back over the whole follow window.
+  const maxPages = Math.ceil((FOLLOW.lookbackDays * 1440) / 1000) + 2;
+  for (let i = 0; i < maxPages; i++) {
     const r = await call('/onchain/networks/solana/tokens/{mint}/ohlcv/minute', () =>
       client.onchain.networks.tokens.ohlcv.getTimeframe('minute', { network: NETWORK, token_address: mint, aggregate: 1, limit: 1000, ...(before ? { before_timestamp: before } : {}) } as any),
     );
@@ -630,15 +640,15 @@ async function buildFollow(stocks: Map<string, StockEntry>, wallets: Record<stri
   log('\n[6] follow-cost');
   const wrapperByMint = new Map<string, WrapperEntry>();
   for (const s of stocks.values()) for (const w of s.wrappers) wrapperByMint.set(w.mint, w);
-  const qualified = Object.values(wallets).filter((w) => w.status === 'qualified' && w.recent_trades.length);
-  const mints = [...new Set(qualified.flatMap((w) => w.recent_trades.filter((t) => !t.wrapper_swap).map((t) => t.mint)))];
+  const qualified = Object.values(wallets).filter((w) => w.status === 'qualified' && followSource.get(w.address)?.length);
+  const mints = [...new Set(qualified.flatMap((w) => followSource.get(w.address)!.map((t) => t.mint)))];
   const since = Math.floor(Date.now() / 1000) - FOLLOW.lookbackDays * 86400 - 3600;
   const candlesByMint = new Map<string, Candle[]>();
   for (const m of mints) candlesByMint.set(m, (await fetchMinuteCandles(m, since)).candles);
   const nowTs = Math.floor(Date.now() / 1000);
   for (const w of qualified) {
     const trades: FollowTradeEntry[] = [];
-    for (const t of mergeFills(w.recent_trades.filter((x) => !x.wrapper_swap))) {
+    for (const t of mergeFills(followSource.get(w.address)!)) {
       const candles = candlesByMint.get(t.mint) ?? [];
       const now = priceAt(candles, nowTs, 6 * 3600)?.price ?? wrapperByMint.get(t.mint)?.price_usd.value ?? null;
       if (now == null) continue;
@@ -675,6 +685,7 @@ async function buildFollow(stocks: Map<string, StockEntry>, wallets: Record<stri
   // Keep the last good Raydium/Orca LP data until snapshot:clmm replaces it (see carryForwardLp).
   const prevPath = 'data/snapshot/latest.json';
   carryForwardLp(existsSync(prevPath) ? (JSON.parse(readFileSync(prevPath, 'utf8')) as Snapshot) : null, snap);
+  applyEvidence(snap);
   const body = JSON.stringify(snap);
   writeFileSync('data/snapshot/latest.json', body);
   writeFileSync(`data/snapshot/snapshot-${snap.generated_at.replace(/[:.]/g, '-')}.json`, body);

@@ -45,10 +45,32 @@ export const SCORE = {
 export const FOLLOW = {
   /** Follower delays after the leader's trade, minutes. */
   delaysMin: [5, 30, 60] as const,
-  /** Leader trades considered for follow-cost. */
-  lookbackDays: 7,
+  /** Leader trades considered for follow-cost and the verdict (30 days: 7 left most wallets too few trades to judge). */
+  lookbackDays: 30,
+  /** Recent trades kept per wallet for flows (24h / 7d) and the stock page. */
+  recentDays: 7,
   /** Default follower sizes, USD. */
   sizesUsd: [100, 1_000, 10_000] as const,
+} as const;
+
+export const EVIDENCE = {
+  /** Bootstrap re-draws for the luck test (resample trades with replacement). */
+  bootstrapDraws: 2000,
+  /** Fixed seed so the same data always gives the same answer. */
+  seed: 20261212,
+  /** Verdict: Tail/Fade only if the sign-flip p-value on per-stock results is at most this, per side (2.5% each side, 5% overall). */
+  maxPValue: 0.025,
+  /** Sign-flip test: exact up to this many stocks, Monte Carlo with this many flips above. */
+  exactSignFlipMaxStocks: 16,
+  signFlipDraws: 20000,
+  /** Followed trades needed before a verdict. */
+  minFollowTrades: 10,
+  /** Follower delay the verdict is judged on, minutes (one of FOLLOW.delaysMin). */
+  verdictDelayMin: 30,
+  /** Out-of-sample: the last this-many days of the 90-day window are the later period. */
+  oosLastDays: 30,
+  /** Closed trades needed in each period for the out-of-sample check. */
+  minLotsPerHalf: 5,
 } as const;
 
 export const GUARD = {

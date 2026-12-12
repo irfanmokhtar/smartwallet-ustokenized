@@ -3,9 +3,12 @@ import { notFound } from 'next/navigation';
 import { getSnapshot } from '@/lib/server/snapshot';
 import { fmtDuration, fmtNum, fmtPct, fmtTime, fmtUsd, shortAddr, tokenSymbol } from '@/lib/format';
 import { Calc, Src } from '@/components/Src';
-import { Sources, StatusBadge } from '@/components/bits';
+import { Sources, StatusBadge, VerdictBadge } from '@/components/bits';
 import { LiveWallet } from '@/components/LiveWallet';
-import { FOLLOW } from '@/config/filters';
+import { EVIDENCE, FOLLOW } from '@/config/filters';
+
+/** Green/red for a figure; nothing for n/a, so missing data never reads as a gain. */
+const pnlTone = (v: number | null) => (v === null ? '' : v >= 0 ? 'text-buy' : 'text-sell');
 
 function seedLabel(src: string, sym: (s: string) => string) {
   const [kind, token, sort] = src.split(':');
@@ -26,6 +29,7 @@ export default async function WalletPage({ params }: { params: Promise<{ address
   const m = w.metrics;
   const rep = w.cg_reported_realized_stocks.value;
   const mat = w.matched_pnl_stocks.value;
+  const ev = snap.evidence_summary?.config ?? EVIDENCE;
 
   return (
     <div className="space-y-8">
@@ -35,6 +39,7 @@ export default async function WalletPage({ params }: { params: Promise<{ address
           <h1 className="num break-all text-xl font-semibold sm:text-2xl">{address}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-mute">
             <StatusBadge status={w.status} />
+            {w.evidence?.verdict && <VerdictBadge label={w.evidence.verdict.label} reason={w.evidence.verdict.reason} />}
             {w.labels.map((l) => <span key={l} className="rounded border border-rule px-1.5 text-xs">CoinGecko label: {l}</span>)}
             <a href={`https://solscan.io/account/${address}`} target="_blank" rel="noreferrer">Solscan</a>
           </p>
@@ -121,6 +126,43 @@ export default async function WalletPage({ params }: { params: Promise<{ address
         </section>
       )}
 
+      {w.evidence && (
+        <section className="panel p-5" aria-labelledby="evidence">
+          <h2 id="evidence" className="font-display text-xl font-bold">Tail or fade? What the evidence says</h2>
+          {w.evidence.verdict ? (
+            <div className="mt-3 flex flex-wrap items-start gap-3">
+              <VerdictBadge label={w.evidence.verdict.label} reason={w.evidence.verdict.reason} />
+              <p className="max-w-2xl text-sm">
+                {w.evidence.verdict.reason}{' '}
+                {w.evidence.verdict.follower_mean_pct !== null && (
+                  <span className="text-mute">
+                    At {w.evidence.verdict.delay_min} min: following <Calc className="num" text={fmtPct(w.evidence.verdict.follower_mean_pct, { signed: true })} how={`${w.evidence.verdict.source_endpoint}\nFetched: ${fmtTime(w.evidence.verdict.fetched_at)}`} />, doing the opposite <Calc className="num" text={fmtPct(w.evidence.verdict.fade_mean_pct, { signed: true })} how={`${w.evidence.verdict.source_endpoint}\nFetched: ${fmtTime(w.evidence.verdict.fetched_at)}`} /> per trade after costs.
+                  </span>
+                )}
+              </p>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-mute">No verdict: only proven wallets with trades in the last {FOLLOW.lookbackDays} days get one.</p>
+          )}
+          <p className="mt-2 text-xs text-mute">Fade means doing the opposite with a position you already hold; tokenized stocks can&rsquo;t be shorted on spot. <Link href="/method#evidence">How this is decided</Link>.</p>
+          <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div>
+              <dt className="text-xs text-mute">Luck test ({fmtNum(ev.bootstrapDraws)} re-draws of its {fmtNum(w.evidence.luck.lots)} closed trades)</dt>
+              <dd className="mt-1 text-sm">Profit ≤ 0 in <Src className="num font-semibold" s={w.evidence.luck.share_nonpositive} fmt={(v) => fmtPct(v * 100, { digits: 0 })} /> of re-draws; best trade = <Src className="num font-semibold" s={w.evidence.luck.top_lot_share} fmt={(v) => fmtPct(v * 100, { digits: 0 })} /> of profit</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-mute">Earlier period (closed before the last {ev.oosLastDays} days{w.evidence.oos.first_lots ? `, ${w.evidence.oos.first_lots} trades` : ''})</dt>
+              <dd className={`mt-1 text-xl ${pnlTone(w.evidence.oos.first_pnl_usd.value)}`}><Src className="num" s={w.evidence.oos.first_pnl_usd} fmt={(v) => fmtUsd(v, { signed: true })} /></dd>
+            </div>
+            <div>
+              <dt className="text-xs text-mute">Last {ev.oosLastDays} days{w.evidence.oos.last_lots ? ` (${w.evidence.oos.last_lots} trades)` : ''}</dt>
+              <dd className={`mt-1 text-xl ${pnlTone(w.evidence.oos.last_pnl_usd.value)}`}><Src className="num" s={w.evidence.oos.last_pnl_usd} fmt={(v) => fmtUsd(v, { signed: true })} /></dd>
+            </div>
+          </dl>
+          <Sources onchain />
+        </section>
+      )}
+
       {w.follow && (
         <section className="panel p-5">
           <h2 className="font-display text-xl font-bold">What following this wallet would have earned</h2>
@@ -154,7 +196,7 @@ export default async function WalletPage({ params }: { params: Promise<{ address
           </div>
           {w.follow.trades.length > 0 && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm text-engrave">Show the {w.follow.trades.length} trades</summary>
+              <summary className="cursor-pointer text-sm text-engrave">Show {w.follow.trades.length > 40 ? `40 of the ${w.follow.trades.length}` : `the ${w.follow.trades.length}`} trades</summary>
               <div className="mt-2 overflow-x-auto">
                 <table className="tbl">
                   <thead><tr><th>When</th><th>Side</th><th>Token</th><th className="r">Leader price</th>{FOLLOW.delaysMin.map((d) => <th key={d} className="r">+{d} min</th>)}<th className="r">Now</th><th className="r">Tx</th></tr></thead>

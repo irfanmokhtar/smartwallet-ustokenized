@@ -5,6 +5,8 @@ import type { LpStanceSummary, Stance } from './engine/lp';
 import type { FollowStats } from './engine/followCost';
 import type { LpPosition, LpScore } from './engine/lpScore';
 import type { ClmmPositionResult } from './engine/clmm';
+import type { LotTuple, Verdict, VerdictLabel } from './engine/evidence';
+import type { EVIDENCE } from '../config/filters';
 
 /** LP venues we read positions from. */
 export type LpVenue = 'meteora' | 'raydium-clmm' | 'orca';
@@ -142,6 +144,30 @@ export interface WalletEntry {
   recent_trades: StockTrade[];
   follow: { trades: FollowTradeEntry[]; stats_by_delay: Record<string, FollowStats>; default_size_usd: number } | null;
   lp_positions: LpPositionEntry[];
+  /** FIFO-closed lots on tokenized stocks in the trade lookback (wrapper swaps excluded). Absent in older snapshots. */
+  lots?: LotTuple[];
+  /** Luck test, out-of-sample check and verdict (lib/walletEvidence.ts). Absent in older snapshots. */
+  evidence?: WalletEvidence | null;
+}
+
+export interface WalletEvidence {
+  luck: { share_nonpositive: Sourced; top_lot_share: Sourced; lots: number };
+  oos: { first_pnl_usd: Sourced; last_pnl_usd: Sourced; first_lots: number; last_lots: number };
+  /** Proven wallets with follow data only. */
+  verdict: (Verdict & { delay_min: number; source_endpoint: string; fetched_at: string }) | null;
+}
+
+export interface EvidenceSummary {
+  /** UNIX seconds: lots sold before this are the earlier period. */
+  split_ts: number;
+  source_endpoint: string;
+  fetched_at: string;
+  oos: { wallets: number; profitable_first: number; stayed_profitable: number };
+  verdicts: Record<VerdictLabel, number>;
+  /** One verdict over every proven wallet's followed trades pooled ("is following proven wallets worth it?"). */
+  group?: (Verdict & { wallets: number; delay_min: number; source_endpoint: string; fetched_at: string }) | null;
+  /** Thresholds these figures were computed with (render from this, not the live config). */
+  config: typeof EVIDENCE;
 }
 
 export interface LpWalletEntry {
@@ -237,6 +263,8 @@ export interface Snapshot {
   };
   /** Stock LP liquidity by venue (CoinGecko pools), for the coverage line. */
   lp_coverage?: { fetched_at: string; source_endpoint: string; by_venue: Record<string, { pools: number; reserve_usd: number }> };
+  /** Out-of-sample population line and verdict counts (lib/walletEvidence.ts). */
+  evidence_summary?: EvidenceSummary;
   errors: Array<{ endpoint: string; status: number | string; message: string }>;
   notes: string[];
 }

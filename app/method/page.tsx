@@ -1,6 +1,7 @@
 import { getSnapshot } from '@/lib/server/snapshot';
-import { FILTERS, FOLLOW, GUARD, LP_SCORE, SCORE } from '@/config/filters';
+import { EVIDENCE, FILTERS, FOLLOW, GUARD, LP_SCORE, SCORE } from '@/config/filters';
 import { fmtDuration, fmtNum, fmtTime } from '@/lib/format';
+import { minStocksForVerdict } from '@/lib/engine/evidence';
 
 const ENDPOINTS: [string, string][] = [
   ['/rwas/list, /rwas/issuers/{id}, /rwas/{id}', 'Which tokenized stocks exist, their issuers, and the tokenized market price, cap, volume and 7-day chart'],
@@ -20,6 +21,8 @@ const ENDPOINTS: [string, string][] = [
 
 export default function MethodPage() {
   const snap = getSnapshot();
+  // Thresholds the stored verdicts were computed with; the live config only before the first evidence run.
+  const ev = snap?.evidence_summary?.config ?? EVIDENCE;
   return (
     <article className="mx-auto max-w-3xl space-y-10 leading-relaxed">
       <header>
@@ -110,6 +113,34 @@ export default function MethodPage() {
         </p>
       </section>
 
+      <section id="evidence">
+        <h2 className="font-display text-2xl font-bold">5b. Tail, fade, or not enough evidence</h2>
+        <p className="mt-2">
+          Each proven wallet gets a verdict from its followed trades at {ev.verdictDelayMin} minutes delay, after slippage (trades with no liquidity figure to cost them are left out):
+        </p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li><strong>Tail</strong>: at least {ev.minFollowTrades} followed trades, followers gained on average, and a result that good would come up by chance at most {ev.maxPValue * 100}% of the time.</li>
+          <li><strong>Fade</strong>: the same, for doing the opposite. On spot that means selling a position you already hold when they buy, or buying when they sell; tokenized stocks can&rsquo;t be shorted here.</li>
+          <li><strong>No edge after costs</strong>: enough trades ({ev.minFollowTrades}+) in enough stocks ({minStocksForVerdict(ev.maxPValue)}+) to test, and neither side beat costs beyond chance. This is a finding, not missing data.</li>
+          <li><strong>Not enough evidence</strong>: too few trades or stocks to test; the trader list shows what is missing.</li>
+        </ul>
+        <p className="mt-2">
+          <strong>How &ldquo;by chance&rdquo; is measured.</strong> Trades in the same stock are marked to the same current price, so they rise and fall together; the test therefore counts stocks, not trades. If the wallet had no edge, each stock&rsquo;s total would be as likely to be a loss as a gain. We flip the sign of each stock&rsquo;s total in every possible way (a sign-flip test, exact up to {ev.exactSignFlipMaxStocks} stocks) and count how often the total comes out at least as good. Both sides are tested at {ev.maxPValue * 100}% each, so a wallet with no edge gets a Tail or Fade about {ev.maxPValue * 200}% of the time at most. With fewer than 6 stocks no result can pass, by design.
+        </p>
+        <p className="mt-2">
+          <strong>All proven wallets together.</strong> The same test runs once on every proven wallet&rsquo;s followed trades pooled, which answers the app&rsquo;s main question: is following proven wallets, as a group, worth it after costs? Busy wallets weigh more, because every trade counts once.
+        </p>
+        <p className="mt-2">
+          <strong>Luck test on its own trades.</strong> Each wallet&rsquo;s closed trades from the {SCORE.tradeLookbackDays}-day window are redrawn at random, with replacement, {fmtNum(ev.bootstrapDraws)} times (fixed seed {ev.seed}). The share of redraws with total profit at zero or below, and the share of profit from its single best trade, show whether the profit rests on a few trades. This is a description, not a verdict.
+        </p>
+        <p className="mt-2">
+          <strong>Out of sample.</strong> The same closed trades are split into those closed before the last {ev.oosLastDays} days and those closed in it (at least {ev.minLotsPerHalf} in each). The home page counts how many wallets profitable in the earlier period stayed profitable in the later one (flagged wallets and wallets whose history hit the page cap are left out).
+        </p>
+        <p className="mt-2 text-mute">
+          Limits: stocks also move together with the market, so the test can still overstate confidence; and {FOLLOW.lookbackDays} days of follow data is still short for wallets that trade rarely, so many get &ldquo;not enough evidence&rdquo;; the <a href="/wallets">trader list</a> shows what each one lacks.
+        </p>
+      </section>
+
       <section>
         <h2 className="font-display text-2xl font-bold">6. The swap guard</h2>
         <p className="mt-2">A follow swap runs through Jupiter and is signed in your own wallet. The server withholds the transaction unless:</p>
@@ -127,6 +158,7 @@ export default function MethodPage() {
           <li>Wallets come from CoinGecko&rsquo;s top traders and holders lists, so smaller skilled wallets can be missed. Not every seed wallet is scored, to stay within the call budget.</li>
           <li>Trade history is paged up to a cap per wallet; wallets that hit it are marked.</li>
           <li>Follow-cost uses minute closes, not order-book fills, and ignores fees.</li>
+          <li>Verdicts rest on {FOLLOW.lookbackDays} days of followed trades, which move together; most wallets get &ldquo;not enough evidence&rdquo;, by design.</li>
           <li>LP venues: Meteora DLMM, Raydium CLMM and Orca. Smaller venues (Byreal, Raydium AMM/CPMM, PumpSwap) are not read; prop AMMs such as ZeroFi have no outside LPs. Raydium/Orca: the largest positions per pool only, and closed positions only from owners who still have one open.</li>
           <li>Wallets are shown by address only. We do not try to identify the people behind them.</li>
           <li>Perpetuals and other derivatives are out of scope.</li>

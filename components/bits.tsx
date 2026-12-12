@@ -1,4 +1,5 @@
 import type { WalletStatus } from '@/lib/types';
+import type { VerdictLabel } from '@/lib/engine/evidence';
 
 const STATUS: Record<WalletStatus, { label: string; cls: string; hint: string }> = {
   qualified: { label: 'Proven', cls: 'bg-buy/10 text-buy border-buy/30', hint: 'Enough closed trades, long enough history, positive matched PnL, no bot or market-maker flags.' },
@@ -12,6 +13,23 @@ export function StatusBadge({ status, hint }: { status: WalletStatus; hint?: str
   return (
     <span title={hint ?? s.hint} className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${s.cls}`}>
       {s.label}
+    </span>
+  );
+}
+
+const VERDICT: Record<VerdictLabel, { label: string; cls: string }> = {
+  tail: { label: 'Tail', cls: 'bg-buy/10 text-buy border-buy/30' },
+  fade: { label: 'Fade', cls: 'bg-sell/10 text-sell border-sell/30' },
+  no_edge: { label: 'No edge after costs', cls: 'bg-warn/10 text-warn border-warn/30' },
+  insufficient: { label: 'Not enough evidence', cls: 'bg-mute/10 text-mute border-mute/30' },
+};
+
+/** Tail / Fade / No edge after costs / Not enough evidence, with the reason on hover. */
+export function VerdictBadge({ label, reason }: { label: VerdictLabel; reason: string }) {
+  const v = VERDICT[label];
+  return (
+    <span title={reason} className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${v.cls}`}>
+      {v.label}
     </span>
   );
 }

@@ -47,7 +47,7 @@ matched PnL = min(tokens bought, tokens sold) × (avg sell price − avg buy pri
 cost-basis coverage = tokens bought / tokens sold   (capped at 1)
 ```
 
-Both numbers are shown side by side. Across the wallets scored in the committed snapshot, CoinGecko reports **$454.2M** realized on stock tokens; **$6.4M** of it matches on-chain buys.
+Both numbers are shown side by side. Across the wallets scored in the 12 Dec 2026 snapshot, CoinGecko reports **$452.0M** realized on stock tokens; **$2.3M** of it matches on-chain buys.
 
 ### 3. Filters (all in [`config/filters.ts`](config/filters.ts))
 | Flag | Rule |
@@ -73,7 +73,7 @@ Qualify: at least 10 FIFO-closed trades, at least 14 days active (90-day window)
 No minimum PnL beyond "above zero": a proven wallet can be a small, careful trader.
 
 ### 5. LP score (0–100)
-Owners of Meteora DLMM positions in each tracked pool come from Solana RPC (`getProgramAccounts`); each owner's open **and closed** positions come from Meteora `/positions/{pool}/pnl?status=all`. Proven: at least 3 closed positions over 14+ days, realized PnL above zero, open (marked) losses smaller than that. Score: realized PnL 40 (log, full at $100k), closed positions in profit 30, number closed 15 (full at 20), days active 15 (full at 60). Meteora PnL already includes fees (`withdrawals + fees + current value − deposits`), so an LP can earn large fees and still lose money to price moves. In the committed snapshot, 14 of 376 LP wallets are proven; the largest MU LP earned $969k in fees and is still down $909k on its closed positions.
+Owners of Meteora DLMM positions in each tracked pool come from Solana RPC (`getProgramAccounts`); each owner's open **and closed** positions come from Meteora `/positions/{pool}/pnl?status=all`. Proven: at least 3 closed positions over 14+ days, realized PnL above zero, open (marked) losses smaller than that. Score: realized PnL 40 (log, full at $100k), closed positions in profit 30, number closed 15 (full at 20), days active 15 (full at 60). Meteora PnL already includes fees (`withdrawals + fees + current value − deposits`), so an LP can earn large fees and still lose money to price moves. In the 12 Dec 2026 snapshot, 145 of 1,302 LP wallets (Meteora, Raydium and Orca) are proven; the MU LP with the most Meteora fees earned $747k in fees and is still down $836k on its closed positions.
 
 LP ranges are quoted by Meteora in the pool's quote token (USDC or SOL). Stance (above / around / below price) is computed in those units; USD ranges are `range × CoinGecko price / pool active price`.
 
@@ -94,7 +94,21 @@ Raydium CLMM holds about 2.6× Meteora's tokenized-stock liquidity, and neither 
 Buys minus sells by proven traders only, last 24h and 7d, wrappers combined. Swaps between wrappers of the same stock are excluded. One routed swap can fill across several pools; fills of the same transaction are merged at the volume-weighted price before follow-cost.
 
 ### 7. Follow-cost
-For each stock trade a proven trader made in the last 7 days, the follower enters 5, 30 or 60 minutes later at the CoinGecko token minute close and pays estimated slippage on entry and exit: `2 × size / liquidity`, where liquidity is `2 × CoinGecko total_reserve_in_usd` across the token's pools (Jupiter routes across them). Both are marked to the current price. It's an estimate from minute candles, not a fill-by-fill backtest, and fees are ignored.
+For each stock trade a proven trader made in the last 30 days, the follower enters 5, 30 or 60 minutes later at the CoinGecko token minute close and pays estimated slippage on entry and exit: `2 × size / liquidity`, where liquidity is `2 × CoinGecko total_reserve_in_usd` across the token's pools (Jupiter routes across them). Both are marked to the current price. It's an estimate from minute candles, not a fill-by-fill backtest, and fees are ignored.
+
+### 7b. Tail, fade, or not enough evidence
+Each proven wallet gets a verdict from its followed trades (last 30 days) at 30 min delay, after slippage (thresholds in `EVIDENCE`, `config/filters.ts`; trades with no liquidity figure to cost them are left out):
+
+- **Tail**: at least 10 followed trades, mean follower return > 0, and a result that good comes up by chance at most 2.5% of the time.
+- **Fade**: the same for doing the opposite. On spot that means selling a position you already hold when they buy (no shorting).
+- **No edge after costs**: enough trades (10+) in enough stocks (6+) to test, and neither side beat costs beyond chance. A finding, not missing data.
+- **Not enough evidence**: too few trades or stocks to test, with what is missing.
+
+"By chance" is a sign-flip test on per-stock totals: trades in one stock are marked to the same current price and move together, so the test counts stocks, not trades. Under no edge each stock's total is as likely negative as positive; p = share of the 2^k sign patterns at least as good (exact up to 16 stocks, seeded Monte Carlo above). Both sides are tested at 2.5%, so a no-edge wallet gets a Tail or Fade at most ~5% of the time (checked by a simulation test on 500 no-edge wallets); fewer than 6 stocks can never pass.
+
+**All proven wallets together**: the same test on every proven wallet's followed trades pooled, the app's headline answer to "is following them worth it?". The follow window is 30 days (7 left most wallets with too few trades to judge); the trader list shows what each wallet still lacks (e.g. "4 of 10 trades · 2 of 6 stocks").
+
+**Luck test** on each wallet's own 90-day FIFO-closed trades (descriptive, not a verdict): share of 2,000 bootstrap redraws with total profit ≤ 0, and the share of profit from the single best trade. **Out of sample**: profit on trades closed before the last 30 days vs in the last 30 days (≥ 5 trades in each); the home page counts how many wallets profitable in the earlier period stayed profitable. The thresholds used are stored with the results in the snapshot, and closed trades are stored too, so `npm run evidence` recomputes all of this without API calls.
 
 ### 8. Swap guard
 A follow swap goes through Jupiter (`/swap/v2/order`, then `/execute`) and is signed in the user's own wallet (Wallet Standard: Phantom, Solflare, Backpack). The server **withholds the transaction** unless:
@@ -158,6 +172,7 @@ npm run snapshot      # ~35 min, ~2,700 CoinGecko calls, throttled to 4/s
 npm run snapshot:lp   # Meteora LP leaderboard from Meteora + RPC, no CoinGecko calls
 npm run snapshot:clmm # Raydium CLMM + Orca positions and histories (RPC + CoinGecko), then rescoring across venues
 npm run validate:lp   # cross-check of the LP history method against Meteora
+npm run evidence      # verdicts, luck test and out-of-sample check from the stored snapshot, no API calls
 ```
 
 Keys are read server-side only (route handlers and scripts) and never reach the browser. `JUPITER_API_KEY` is optional; keyless Jupiter works at a low rate. `HELIUS_API_KEY` (or a full `SNAPSHOT_RPC_URL`) is optional and used by the snapshot scripts only: the free Helius plan runs `snapshot:clmm` about 2× faster than the public RPC. RPC errors are redacted before they are logged or stored.
@@ -176,10 +191,11 @@ Import the GitHub repo in Vercel (framework preset Next.js, no build settings to
 
 ## Limits
 
-- Wallets come from CoinGecko's top traders/holders lists, so smaller skilled wallets can be missed; 1,200 of 2,490 seed wallets were scored to stay within the call budget.
+- Wallets come from CoinGecko's top traders/holders lists, so smaller skilled wallets can be missed; 1,200 of 2,355 seed wallets were scored to stay within the call budget.
 - Trade history is paged up to a cap per wallet; wallets that hit it are marked.
 - LPs are found through open position accounts, so LPs who have fully exited a pool are not found.
 - Follow-cost uses minute closes and ignores fees.
+- Verdicts rest on 30 days of followed trades; wallets that trade rarely get "not enough evidence", by design.
 - Wallets are shown by address and CoinGecko's own labels only. No attempt is made to identify the people behind them.
 - Not financial advice.
 

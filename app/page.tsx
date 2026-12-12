@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { getSnapshot } from '@/lib/server/snapshot';
 import { followSummary } from '@/lib/engine/summary';
-import { fmtNum, fmtPct, fmtUsd, shortAddr } from '@/lib/format';
+import { fmtNum, fmtPct, fmtTime, fmtUsd, shortAddr } from '@/lib/format';
 import { Calc, Src } from '@/components/Src';
-import { NetBar, Sources, Sparkline, StatusBadge } from '@/components/bits';
+import { NetBar, Sources, Sparkline, StatusBadge, VerdictBadge } from '@/components/bits';
 import { FOLLOW } from '@/config/filters';
 import { VENUE_DEX_IDS, VENUE_SHORT } from '@/lib/venues';
 
@@ -78,6 +78,35 @@ export default function FlowsPage() {
             <div className="panel p-4 lg:col-span-3"><dt className="text-xs text-mute">Following them</dt><dd className="na mt-1">n/a: no followed trades in the window.</dd></div>
           )}
         </dl>
+        {snap.evidence_summary && (() => {
+          const ev = snap.evidence_summary;
+          const c = ev.config;
+          const how = `${ev.source_endpoint}\nFetched: ${fmtTime(ev.fetched_at)}`;
+          const g = ev.group;
+          const ghow = g ? `${g.source_endpoint}\nFetched: ${fmtTime(g.fetched_at)}` : '';
+          const vhow = `Verdicts on proven wallets at ${c.verdictDelayMin} min delay: needs ${c.minFollowTrades}+ followed trades and a result that comes up by chance at most ${c.maxPValue * 100}% of the time (sign-flip test on per-stock totals)\n${how}`;
+          return (
+            <div className="panel mt-3 p-4">
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-semibold">Is following proven wallets worth it?</span>
+                {g ? <VerdictBadge label={g.label} reason={g.reason} /> : <span className="na">n/a: no followed trades in this snapshot</span>}
+              </p>
+              {g && (
+                <p className="mt-1 text-sm">
+                  {g.reason}{' '}
+                  <span className="text-mute">
+                    All <Calc className="num" text={fmtNum(g.n)} how={ghow} /> followed trades of {g.wallets} proven wallets pooled, at {g.delay_min} min delay: following <Calc className={`num ${(g.follower_mean_pct ?? 0) >= 0 ? 'text-buy' : 'text-sell'}`} text={fmtPct(g.follower_mean_pct, { signed: true })} how={ghow} />, doing the opposite <Calc className={`num ${(g.fade_mean_pct ?? 0) >= 0 ? 'text-buy' : 'text-sell'}`} text={fmtPct(g.fade_mean_pct, { signed: true })} how={ghow} /> per trade after costs.
+                  </span>
+                </p>
+              )}
+              <p className="mt-2 text-sm text-mute">
+                One by one: <Calc className="num text-buy" text={`${ev.verdicts.tail} Tail`} how={vhow} /> · <Calc className="num text-sell" text={`${ev.verdicts.fade} Fade`} how={vhow} /> · <Calc className="num" text={`${ev.verdicts.no_edge ?? 0} no edge after costs`} how={vhow} /> · <Calc className="num" text={`${ev.verdicts.insufficient} not enough evidence`} how={vhow} />.{' '}
+                Of <Calc className="num" text={fmtNum(ev.oos.profitable_first)} how={`Non-flagged wallets profitable on trades closed before the last ${c.oosLastDays} days (${ev.oos.wallets} with enough trades in both periods)\n${how}`} /> wallets profitable before the last {c.oosLastDays} days,{' '}
+                <Calc className="num" text={fmtNum(ev.oos.stayed_profitable)} how={`Of those, profitable again on trades closed in the last ${c.oosLastDays} days\n${how}`} /> stayed profitable. <Link href="/method#evidence">How this is decided</Link>
+              </p>
+            </div>
+          );
+        })()}
       </section>
 
       <section>
