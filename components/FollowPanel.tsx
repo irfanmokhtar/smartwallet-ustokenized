@@ -7,6 +7,7 @@ import { StandardConnect, type StandardConnectFeature } from '@wallet-standard/f
 import { SolanaSignTransaction, type SolanaSignTransactionFeature } from '@solana/wallet-standard-features';
 import type { GuardResult } from '@/lib/engine/guard';
 import { fmtDuration, fmtNum, fmtPct, fmtUsd, shortAddr, tokenSymbol } from '@/lib/format';
+import { formatRoute, type RouteVenue } from '@/lib/engine/route';
 
 const CHAIN = 'solana:mainnet';
 
@@ -24,7 +25,7 @@ interface QuoteResponse {
     priceImpactPct: number | null;
     slippageBps: number;
     feeBps: number | null;
-    route: { label: string; percent: number }[];
+    route: RouteVenue[][];
     errorMessage: string | null;
   };
   guard: GuardResult;
@@ -178,7 +179,7 @@ export function FollowPanel({ ticker, wrappers, suggestedSide }: { ticker: strin
             <dt className="text-mute">You get (quoted)</dt><dd className="num text-right">{outAmt === null ? 'n/a' : `${fmtNum(outAmt, quote.side === 'buy' ? 6 : 2)} ${outSym}`}</dd>
             <dt className="text-mute">Minimum after slippage</dt><dd className="num text-right">{minAmt === null ? 'n/a' : `${fmtNum(minAmt, quote.side === 'buy' ? 6 : 2)} ${outSym}`}</dd>
             <dt className="text-mute">Price: quote / CoinGecko</dt><dd className="num text-right">{fmtUsd(quote.guard.impliedPriceUsd, { price: true })} / {fmtUsd(quote.reference.price_usd, { price: true })}</dd>
-            <dt className="text-mute">Route</dt><dd className="text-right">{quote.quote.route.map((r) => `${r.label} ${r.percent}%`).join(', ') || 'n/a'}</dd>
+            <dt className="text-mute">Route</dt><dd className="text-right">{formatRoute(quote.quote.route)}</dd>
             <dt className="text-mute">Fee · max slippage</dt><dd className="num text-right">{quote.quote.feeBps ?? 'n/a'} bps · {quote.quote.slippageBps} bps</dd>
           </dl>
           <p className="text-[11px] text-mute">Quote: Jupiter /swap/v2/order. Reference: CoinGecko {quote.reference.source_endpoint}, fetched {quote.reference.fetched_at.slice(11, 19)} UTC.</p>

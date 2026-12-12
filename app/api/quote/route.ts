@@ -11,6 +11,7 @@ import { jupOrder, USDC_MINT } from '@/lib/server/jupiter';
 import { evaluateGuard } from '@/lib/engine/guard';
 import { GUARD } from '@/config/filters';
 import { rateLimit } from '@/lib/server/limits';
+import { routeHops } from '@/lib/engine/route';
 
 export const maxDuration = 30;
 
@@ -108,7 +109,7 @@ export async function GET(req: Request) {
       slippageBps: order.slippageBps ?? slippageBps,
       feeBps: order.feeBps ?? null,
       router: order.router ?? null,
-      route: (order.routePlan ?? []).map((r: any) => ({ label: r.swapInfo?.label, percent: r.percent })),
+      route: routeHops(order.routePlan),
       errorMessage: order.errorMessage ?? null,
     },
     guard,
