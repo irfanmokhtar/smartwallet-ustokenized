@@ -2,7 +2,9 @@
 
 **Proven wallets in tokenized US stocks on Solana: where they are positioned, and whether following them is worth it after costs.**
 
-Entry for the CoinGecko × Superteam Earn "Long Tail" hackathon, Trading & Financial Markets track.
+**Live app:** https://smartwallet-ustokenized.vercel.app
+
+Entry for the CoinGecko × Superteam Earn "Long Tail" hackathon, Trading & Financial Markets track. New project: everything in this repo was built from scratch during the hackathon (first commit 11 Dec 2026).
 
 The name: traders say *tailing* for copying someone's trade and *fading* for taking the other side. The app tells you which one a wallet deserves. (Geckos drop their tail when in danger, and the hackathon is Long Tail.)
 
@@ -22,6 +24,15 @@ Tokenized stocks (Backpack Securities, xStocks, Ondo) now trade on Solana DEXes,
 | **Method** (`/method`) | Every threshold (read live from `config/filters.ts`), every endpoint, every limit |
 
 Every number in the UI carries its source: hover or keyboard-focus it to see the endpoint and fetch time. Missing data shows "n/a" with the reason.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Flows: net buying and selling by proven wallets per stock, reported vs matched PnL, and what following 30 min late would have earned](docs/screenshots/1-flows.png) | ![Stock page for NVDA: tokenized market header, proven-wallet trades and the guarded follow-swap panel](docs/screenshots/2-stock.png) |
+| **Flows:** where proven wallets moved, and the cost of being late | **Stock:** proven-wallet trades and the guarded follow swap |
+| ![Trader page: CoinGecko reported PnL next to PnL matched to on-chain buys, with the score breakdown](docs/screenshots/3-wallet.png) | ![LP page: realized and open PnL, fees and positions across Raydium CLMM pools](docs/screenshots/4-lp.png) |
+| **Trader:** reported vs matched PnL and why the wallet is proven | **LP:** results across venues and where the LP is positioned now |
 
 ## Method
 
@@ -94,9 +105,9 @@ A follow swap goes through Jupiter (`/swap/v2/order`, then `/execute`) and is si
 
 Wallet data older than 24h shows a warning. Only stock tokens in the snapshot can be quoted. Without a wallet, the panel runs in demo mode: live quote and every check, no signing.
 
-## Data sources
+## How CoinGecko API is used
 
-Powered by [CoinGecko API](https://www.coingecko.com/en/api/) (official TypeScript SDK, server-side only):
+CoinGecko is the backbone of the app: the stock universe, every seed wallet, every trade and PnL figure, LP valuations, follower entry prices and the swap guard's reference price all come from it. Calls go through the official TypeScript SDK (`@coingecko/coingecko-typescript`, one shared client in `lib/coingecko.ts`), server-side only. The main snapshot makes ~2,700 calls (throttled to 4/s, under the plan's 500/min) and the Raydium/Orca LP pass ~8,000 more; visitors trigger live calls only on wallet refresh and swap quotes (capped at 120/min). Every stored number keeps its `source_endpoint` and `fetched_at`, shown on hover in the UI.
 
 | Endpoint | Used for |
 | --- | --- |
@@ -114,9 +125,20 @@ Powered by [CoinGecko API](https://www.coingecko.com/en/api/) (official TypeScri
 | `/onchain/networks/solana/tokens/{mint}/ohlcv/minute` | Follower entry prices |
 | `/onchain/networks/solana/tokens/{address}` | Live reference price for the swap guard |
 
-Also: [Meteora DLMM API](https://dlmm.datapi.meteora.ag/swagger-ui/) (`/pools/{address}`, `/positions/{pool}/pnl`), Solana RPC (`getProgramAccounts`, `getAccountInfo`, `getSignaturesForAddress`, `getTransaction`), and [Jupiter Swap API](https://developers.jup.ag) (`/swap/v2/order`, `/swap/v2/execute`).
+Also: [Meteora DLMM API](https://dlmm.datapi.meteora.ag/swagger-ui/) (`/pools/{address}`, `/positions/{pool}/pnl`), Solana RPC (`getProgramAccounts`, `getAccountInfo`, `getMultipleAccounts`, `getSignaturesForAddress`, `getTransaction`), and [Jupiter Swap API](https://developers.jup.ag) (`/swap/v2/order`, `/swap/v2/execute`).
 
 Data provided by [CoinGecko](https://www.coingecko.com). On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com).
+
+## How Solana is used
+
+Everything the app measures happens on Solana mainnet, and a user can act on it from their own Solana wallet.
+
+- **Tokenized stocks as SPL tokens.** The universe is the Solana mints of Backpack Securities, xStocks and Ondo wrappers (CoinGecko `/rwas/issuers/{id}`), and every trade, holder, pool and wallet comes from CoinGecko's onchain data for the `solana` network.
+- **Reading programs directly over RPC.** No per-wallet LP API exists for these pools, so the snapshot scripts read the DEX programs themselves:
+  - Meteora DLMM: `getProgramAccounts` with an `lb_pair` filter finds every position in a tracked pool and its owner.
+  - Raydium CLMM and Orca Whirlpools: `getProgramAccounts` reads position accounts (tick range, liquidity); `getAccountInfo` / `getMultipleAccounts` read pool state and the holder of each position NFT.
+  - Position history: `getSignaturesForAddress` + `getTransaction`, with the programs' Anchor events decoded in `lib/engine/clmm.ts` (tested on real mainnet accounts and transactions).
+- **Signing in the user's wallet.** The follow panel connects Phantom, Solflare or Backpack through Wallet Standard. The server builds a Jupiter swap, checks it against CoinGecko's live price (swap guard above), and only then returns the unsigned transaction; the user signs it in their wallet and `/api/execute` relays the signed transaction. The private key never leaves the wallet. Without a wallet the panel runs in demo mode (live quote and every check, no signing).
 
 ## Setup
 
@@ -126,6 +148,8 @@ cp .env.example .env.local   # add COINGECKO_PRO_API_KEY (Analyst plan or higher
 npm run dev                  # http://localhost:3000, uses the committed snapshot
 npm test                     # engine unit tests
 ```
+
+Without a key, every page still renders from the committed snapshot; only the live wallet refresh and the swap quote need `COINGECKO_PRO_API_KEY`.
 
 Rebuild the data (optional):
 
@@ -162,5 +186,5 @@ Import the GitHub repo in Vercel (framework preset Next.js, no build settings to
 ## Future work
 
 - Perps (Phoenix, Jupiter Perps) on tokenized stocks
-- Raydium and Orca concentrated-liquidity positions
+- Raydium reward emissions and Orca reward claims in LP PnL; smaller venues (Byreal, Raydium AMM/CPMM, PumpSwap)
 - Alerts when proven wallets move
