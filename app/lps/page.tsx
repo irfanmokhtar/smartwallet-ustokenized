@@ -42,7 +42,7 @@ export default async function LpsPage({ searchParams }: { searchParams: Promise<
         ))}
       </nav>
       <div className="panel overflow-x-auto">
-        <table className="tbl">
+        <table className="tbl tbl-sticky">
           <thead>
             <tr>
               <th>LP wallet</th><th>Venues</th><th className="r">Score</th><th className="r">Realized</th><th className="r">Open (marked)</th><th className="r" title="Included in realized and open PnL">Fees earned</th><th className="r">Return</th><th className="r">Closed in profit</th><th className="r">Closed</th><th>Stocks</th>

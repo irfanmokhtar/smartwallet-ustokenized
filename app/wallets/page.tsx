@@ -38,7 +38,7 @@ export default async function WalletsPage({ searchParams }: { searchParams: Prom
         ))}
       </nav>
       <div className="panel overflow-x-auto">
-        <table className="tbl">
+        <table className="tbl tbl-sticky">
           <thead>
             <tr><th>Wallet</th><th className="r">Score</th><th className="r">Reported PnL</th><th className="r">Matched PnL</th><th className="r">Covered</th><th className="r">Closed trades</th><th>{status === 'qualified' ? 'Win rate' : 'Why'}</th></tr>
           </thead>

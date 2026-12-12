@@ -24,6 +24,9 @@ export default function FlowsPage() {
   const delay = String(FOLLOW.delaysMin[1]);
   const fs = followSummary(proven.flatMap((w) => (w.follow?.stats_by_delay[delay] ? [w.follow.stats_by_delay[delay]] : [])));
 
+  const followHow = fs
+    ? `${fs.trades} trades by ${fs.wallets} proven wallets, last ${FOLLOW.lookbackDays} days, marked to current price\nSource: /onchain/networks/solana/wallets/{address}/trades + /onchain/networks/solana/tokens/{mint}/ohlcv/minute`
+    : '';
   const stocks = [...snap.stocks].sort((a, b) => Math.abs(b.flows?.net7d ?? 0) - Math.abs(a.flows?.net7d ?? 0));
   const maxNet = Math.max(...stocks.map((s) => Math.abs(s.flows?.net7d ?? 0)));
 
@@ -50,13 +53,40 @@ export default function FlowsPage() {
         </div>
       </section>
 
+      <section aria-label="Headline numbers">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="panel p-4">
+            <dt className="text-xs text-mute">Proven wallets</dt>
+            <dd className="mt-1 whitespace-nowrap text-xl sm:text-2xl"><Calc className="num" text={`${proven.length} of ${fmtNum(wallets.length)}`} how={`Passed every filter in config/filters.ts\n${count('flagged')} flagged · ${count('unprofitable')} unprofitable · ${count('unproven')} unproven\nWallets from /onchain/networks/solana/tokens/{mint}/top_traders + /top_holders\nJudged on /onchain/networks/solana/wallets/{address}/trades, /onchain/wallets/{address}/pnl, /transfers and /balances`} /></dd>
+          </div>
+          {fs ? (
+            <>
+              <div className="panel p-4">
+                <dt className="text-xs text-mute">Leaders made, per trade</dt>
+                <dd className="mt-1 whitespace-nowrap text-xl sm:text-2xl"><Calc className={`num ${fs.leaderAvgPct >= 0 ? 'text-buy' : 'text-sell'}`} text={fmtPct(fs.leaderAvgPct, { signed: true })} how={`${followHow}\nLeader: own fill price → current price`} /></dd>
+              </div>
+              <div className="panel p-4">
+                <dt className="text-xs text-mute">Followers made, {delay} min late</dt>
+                <dd className="mt-1 whitespace-nowrap text-xl sm:text-2xl"><Calc className={`num ${fs.followerAvgPct >= 0 ? 'text-buy' : 'text-sell'}`} text={fmtPct(fs.followerAvgPct, { signed: true })} how={`${followHow}\nFollower: minute close ${delay} min later + slippage → current price`} /></dd>
+              </div>
+              <div className="panel p-4">
+                <dt className="text-xs text-mute">Cost of being late</dt>
+                <dd className="mt-1 whitespace-nowrap text-xl sm:text-2xl"><Calc className="num" text={fmtPct(fs.costGapAvgPct)} how={`Leader return − follower return, averaged\n${followHow}`} /></dd>
+              </div>
+            </>
+          ) : (
+            <div className="panel p-4 lg:col-span-3"><dt className="text-xs text-mute">Following them</dt><dd className="na mt-1">n/a: no followed trades in the window.</dd></div>
+          )}
+        </dl>
+      </section>
+
       <section>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-2xl font-bold">Where proven wallets moved</h2>
           <p className="text-sm text-mute">Buys minus sells, all wrappers combined (Backpack, xStocks, Ondo). Wrapper-to-wrapper swaps excluded.</p>
         </div>
         <div className="panel overflow-x-auto">
-          <table className="tbl">
+          <table className="tbl tbl-sticky">
             <thead>
               <tr>
                 <th>Stock</th>
@@ -117,10 +147,8 @@ export default function FlowsPage() {
           {fs ? (
             <>
               <dl className="mt-4 grid grid-cols-2 gap-4">
-                <div><dt className="text-xs text-mute">Leaders made</dt><dd className={`num text-2xl ${fs.leaderAvgPct >= 0 ? 'text-buy' : 'text-sell'}`}>{fmtPct(fs.leaderAvgPct, { signed: true })}</dd></div>
-                <div><dt className="text-xs text-mute">Followers made</dt><dd className={`num text-2xl ${fs.followerAvgPct >= 0 ? 'text-buy' : 'text-sell'}`}>{fmtPct(fs.followerAvgPct, { signed: true })}</dd></div>
-                <div><dt className="text-xs text-mute">Cost of being late</dt><dd className="num text-lg">{fmtPct(fs.costGapAvgPct)}</dd></div>
-                <div><dt className="text-xs text-mute">Followed trades in profit</dt><dd className="num text-lg">{fmtPct(fs.hitRate * 100, { digits: 0 })}</dd></div>
+                <div><dt className="text-xs text-mute">Followed trades in profit</dt><dd className="text-2xl"><Calc className="num" text={fmtPct(fs.hitRate * 100, { digits: 0 })} how={`Share of followed trades with follower return > 0\n${followHow}`} /></dd></div>
+                <div><dt className="text-xs text-mute">Trades followed</dt><dd className="text-2xl"><Calc className="num" text={fmtNum(fs.trades)} how={`Proven-wallet trades with a minute candle at the follow time\n${followHow}`} /></dd></div>
               </dl>
               <p className="mt-4 text-xs text-mute">
                 Average per trade over {fs.trades} trades by {fs.wallets} proven wallets in the last {FOLLOW.lookbackDays} days, marked to the current price.

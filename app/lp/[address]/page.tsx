@@ -37,7 +37,7 @@ export default async function LpPage({ params }: { params: Promise<{ address: st
         </div>
         <div className="text-right">
           <p className="text-xs text-mute">LP score</p>
-          <p className="font-display text-5xl font-extrabold leading-none">{s.total.toFixed(0)}<span className="text-xl text-mute">/100</span></p>
+          <p className="font-display text-5xl font-bold leading-none">{s.total.toFixed(0)}<span className="text-xl text-mute">/100</span></p>
         </div>
       </section>
 
