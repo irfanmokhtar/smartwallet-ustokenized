@@ -84,7 +84,7 @@ async function meteora<T = any>(path: string): Promise<T | null> {
   await meteoraGate();
   calls.meteora++;
   try {
-    const r = await fetch(`${METEORA}${path}`, { headers: { accept: 'application/json', 'user-agent': 'smartwallet-ustokenized/0.1' } });
+    const r = await fetch(`${METEORA}${path}`, { headers: { accept: 'application/json', 'user-agent': 'tail-or-fade/0.1' } });
     if (!r.ok) {
       errors.push({ endpoint: `meteora ${path.split('?')[0]}`, status: r.status, message: r.statusText });
       return null;

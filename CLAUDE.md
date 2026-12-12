@@ -1,4 +1,4 @@
-# smartwallet-ustokenized
+# Tail or Fade (tail-or-fade)
 
 Hackathon entry: CoinGecko × Superteam Earn "Long Tail", Trading & Financial Markets track.
 Build window 1–15 Dec 2026. Working deadline: **15 Dec 2026** (listing states none). Winners announced by 22 Dec 2026.

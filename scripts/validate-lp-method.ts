@@ -43,7 +43,7 @@ async function call<T>(endpoint: string, fn: () => Promise<T>): Promise<T | null
 async function meteora<T = any>(path: string): Promise<T | null> {
   await sleep(150);
   calls.meteora++;
-  const r = await fetch(`${METEORA}${path}`, { headers: { accept: 'application/json', 'user-agent': 'smartwallet-ustokenized/0.1' } }).catch(() => null);
+  const r = await fetch(`${METEORA}${path}`, { headers: { accept: 'application/json', 'user-agent': 'tail-or-fade/0.1' } }).catch(() => null);
   if (!r?.ok) {
     errors.push({ endpoint: `meteora ${path.split('?')[0]}`, status: r?.status ?? 'error', message: r?.statusText ?? 'fetch failed' });
     return null;
